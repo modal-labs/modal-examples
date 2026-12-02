@@ -42,7 +42,7 @@ web_app = fastapi.FastAPI()
 
 # In `parse`, we're going to submit tasks to the Function defined in the [Job
 # Queue tutorial](https://modal.com/docs/examples/doc_ocr_jobs), so we import it first using
-# [`Function.lookup`](https://modal.com/docs/sdk/py/latest/Function#from_name).
+# [`Function.from_name`](https://modal.com/docs/sdk/py/latest/Function#from_name).
 
 # We call [`.spawn()`](https://modal.com/docs/reference/modal.Function#spawn) on the Function handle
 # we imported above to kick off our Function without blocking on the results. `spawn` returns
