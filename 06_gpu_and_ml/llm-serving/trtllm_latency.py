@@ -34,7 +34,7 @@
 # then serve it behind an OpenAI-compatible HTTP API with `trtllm-serve`.
 
 # Be sure to check out TensorRT-LLM's
-# [examples](https://nvidia.github.io/TensorRT-LLM/llm-api-examples)
+# [examples](https://nvidia.github.io/TensorRT-LLM/llm-api/index.html)
 # for sample code beyond what we cover here, like low-rank adapters (LoRAs).
 
 # ### What is a TRT-LLM engine?

@@ -226,7 +226,7 @@ def main(
 # modal run flux.py --compile
 # ```
 
-# The `compile` option is passed by a [`modal.parameter`](https://modal.com/docs/reference/modal.parameter#modalparameter) on our class.
+# The `compile` option is passed by a [`modal.parameter`](https://modal.com/docs/sdk/py/latest/parameter) on our class.
 # Each different choice for a `parameter` creates a [separate auto-scaling deployment](https://modal.com/docs/guide/parameterized-functions).
 # That means your client can use arbitrary logic to decide whether to hit a compiled or eager endpoint.
 

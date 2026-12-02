@@ -515,7 +515,7 @@ class ModelInference:
 
 # The `ModelInference` class above is available for use
 # from any other Python environment with the right Modal credentials
-# and the `modal` package installed -- just use [`lookup`](https://modal.com/docs/reference/modal.Cls#lookup).
+# and the `modal` package installed -- just use [`lookup`](https://modal.com/docs/sdk/py/latest/Cls#from_name).
 
 # But we can also expose it as a Web Function for easy access
 # from anywhere, including other programming languages or the command line.

@@ -14,7 +14,7 @@
 # This prevents loss of progress in case of interruptions or [preemptions](https://modal.com/docs/guide/preemption).
 
 # In this example, we'll walk through how to implement this pattern in
-# [PyTorch Lightning](https://lightning.ai/docs/pytorch/2.4.0/).
+# [PyTorch Lightning](https://lightning.ai/docs/pytorch/stable).
 
 # But the fundamental pattern is simple and can be applied to any training framework:
 

@@ -20,7 +20,7 @@ import subprocess
 
 import modal
 
-# Modal lets you [use and extend existing Docker images](https://modal.com/docs/guide/custom-container#use-an-existing-container-image-with-from_registry),
+# Modal lets you [use and extend existing Docker images](https://modal.com/docs/guide/existing-images#load-an-image-from-a-public-registry-with-from_registry),
 # as long as they have `python` and `pip` available. We'll use the official crawler image built by Algolia, with a small
 # adjustment: since this image has `python` symlinked to `python3.6` and Modal is not compatible with Python 3.6, we
 # install Python 3.11 and symlink that as the `python` executable instead.
@@ -170,7 +170,7 @@ def crawl_webhook():
 
 # The indexed contents can be found at https://www.algolia.com/apps/APP_ID/explorer/browse/, for your
 # APP_ID. Once you're happy with the results, you can [set up the `docsearch` package with your
-# website](https://docsearch.algolia.com/docs/docsearch-v3/), and create a search component that uses this index.
+# website](https://docsearch.algolia.com/), and create a search component that uses this index.
 
 # ## Entrypoint for development
 
