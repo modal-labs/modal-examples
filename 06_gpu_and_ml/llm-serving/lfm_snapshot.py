@@ -98,7 +98,7 @@ hf_cache_vol = modal.Volume.from_name("huggingface-cache", create_if_missing=Tru
 # and provide an `HF_TOKEN` via a [Modal Secret](https://modal.com/docs/guide/secrets)
 # so that our downloads aren't throttled.
 # You'll need to create a Secret named `huggingface-secret`
-# with your token [here](https://modal.com/secrets).
+# with your token [here](https://modal.com/apps/secrets).
 
 hf_secret = modal.Secret.from_name("huggingface-secret")
 

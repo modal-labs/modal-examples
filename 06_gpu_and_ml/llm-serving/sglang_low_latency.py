@@ -198,7 +198,7 @@ sglang_image = sglang_image.run_function(
 # of which is the technique to use to generate draft tokens.
 # Simple techniques based on n-grams are a good place to start.
 # Many models are released with built-in speculation based on
-# [multi-token prediction](https://docs.vllm.ai/projects/ascend/en/latest/user_guide/feature_guide/speculative_decoding.html#mtp),
+# [multi-token prediction](https://docs.vllm.ai/projects/ascend/en/main/user_guide/feature_guide/Multi_Token_Prediction.html),
 # also known in SGLang as [EAGLE](https://arxiv.org/abs/2401.15077).
 
 # But our favorite technique is [DFLASH](https://arxiv.org/abs/2602.06036)
