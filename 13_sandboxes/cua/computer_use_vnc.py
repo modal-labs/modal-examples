@@ -18,10 +18,13 @@
 # ## Run the example
 #
 # The model Endpoint requires a [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth).
-# Create one and store it in a Modal [Secret](https://modal.com/docs/guide/secrets):
+# Create a scoped token in an RBAC-enabled Workspace, grant it access to the
+# Environment where you'll run this example, and store it in a Modal
+# [Secret](https://modal.com/docs/guide/secrets):
 #
 # ```bash
 # modal workspace proxy-tokens create
+# modal workspace proxy-tokens allow wk-... <environment-name>
 # modal secret create example-proxy-token \
 #   MODAL_PROXY_TOKEN_ID=wk-... MODAL_PROXY_TOKEN_SECRET=ws-...
 # ```
