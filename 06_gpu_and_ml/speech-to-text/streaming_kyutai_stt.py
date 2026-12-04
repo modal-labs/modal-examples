@@ -545,7 +545,7 @@ def frontend_app():
 # For each page visit, the web app starts a session and redirects the browser to the Server
 # with the session token in a `modal_session_token` query parameter.
 # Modal exchanges the token for a session cookie and redirects to the same page,
-# as described in the [Sticky Sessions guide](https://modal.com/docs/guide/sticky-sessions#authentication).
+# as described in the [Sticky Sessions guide](https://modal.com/docs/guide/sticky-sessions#authorization).
 
 # You can deploy the whole app with
 

@@ -107,7 +107,7 @@ image = (
 
 # A couple of notes about this code:
 # - The `transcribe` method takes bytes of audio data and returns the transcribed text.
-# - The `web` method creates a FastAPI app using [`modal.asgi_app`](https://modal.com/docs/reference/modal.asgi_app#modalasgi_app) that serves a
+# - The `web` method creates a FastAPI app using [`modal.asgi_app`](https://modal.com/docs/sdk/py/latest/asgi_app) that serves a
 # [WebSocket](https://modal.com/docs/guide/webhooks#websockets) endpoint for streaming audio transcription and a browser frontend for transcribing audio from your microphone.
 # - The `run_with_queue` method takes a [`modal.Queue`](https://modal.com/docs/reference/modal.Queue) and passes audio data and transcriptions between our local machine and the GPU container.
 

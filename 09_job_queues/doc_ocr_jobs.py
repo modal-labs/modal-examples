@@ -79,7 +79,7 @@ marker_cache = {marker_cache_path: marker_cache_volume}
 # of the Function.
 
 # Here, we say that this Function should use NVIDIA L40S [GPUs](https://modal.com/docs/guide/gpu),
-# automatically [retry](https://modal.com/docs/guide/retries#function-retries) failures up to 3 times,
+# automatically [retry](https://modal.com/docs/guide/retries#automatically-recover-from-flakes-with-retries) failures up to 3 times,
 # and have access to our [shared model cache](https://modal.com/docs/guide/volumes).
 
 # Inside the Function, we write out our inference logic,

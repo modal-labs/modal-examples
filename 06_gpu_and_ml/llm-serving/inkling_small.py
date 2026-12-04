@@ -319,7 +319,7 @@ def main(
 # ## Addenda
 
 # For demonstration purposes, the endpoint is publicly accessible with `unauthenticated=True`. Add
-# [proxy auth](https://modal.com/docs/guide/webhook-urls#authentication) before sending
+# [proxy auth](https://modal.com/docs/guide/webhooks#authentication) before sending
 # private data.
 
 # Set `ENABLE_MTP = False` to disable speculation, which

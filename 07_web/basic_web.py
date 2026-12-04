@@ -138,7 +138,7 @@ def goodbye(data: dict) -> str:
 # If that step is expensive, like [loading a large ML model](https://modal.com/docs/guide/model-weights),
 # it'd be a shame to have to do it every time a request comes in!
 
-# Web Functions can be methods on a [`modal.Cls`](https://modal.com/docs/guide/lifecycle-functions#container-lifecycle-functions-and-parameters),
+# Web Functions can be methods on a [`modal.Cls`](https://modal.com/docs/guide/lifecycle-functions),
 # which allows you to manage the container's lifecycle independently from processing individual requests.
 
 # This example will only set the `start_time` instance variable once, on container startup.
@@ -210,8 +210,8 @@ def expensive_secret():
 # one or a few independent Python functions that you want to expose to the web.
 
 # Three additional decorators allow you to serve more complex web applications with greater control:
-# - [`asgi_app`](https://modal.com/docs/guide/webhooks#asgi) to serve applications compliant with the ASGI standard,
+# - [`asgi_app`](https://modal.com/docs/guide/webhooks#asgi-apps---fastapi-fasthtml-starlette) to serve applications compliant with the ASGI standard,
 # like [FastAPI](https://fastapi.tiangolo.com/)
-# - [`wsgi_app`](https://modal.com/docs/guide/webhooks#wsgi) to serve applications compliant with the WSGI standard,
+# - [`wsgi_app`](https://modal.com/docs/guide/webhooks#wsgi-apps---django-flask) to serve applications compliant with the WSGI standard,
 # like [Flask](https://flask.palletsprojects.com/)
 # - [`web_server`](https://modal.com/docs/guide/webhooks#non-asgi-web-servers) to serve any application that listens on a port
