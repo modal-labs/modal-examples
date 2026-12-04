@@ -1,5 +1,5 @@
 # ---
-# lambda-test: false  # long-running
+# lambda-test: false  # missing-secret
 # ---
 #
 # This script demonstrates ingestion of the [COCO](https://cocodataset.org/#download) (Common Objects in Context)

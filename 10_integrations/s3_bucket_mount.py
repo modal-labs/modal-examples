@@ -1,4 +1,5 @@
 # ---
+# lambda-test: false  # missing-secret
 # output-directory: "/tmp/s3_bucket_mount"
 # ---
 

@@ -1,5 +1,5 @@
 # ---
-# lambda-test: false  # long-running
+# lambda-test: false  # missing-secret
 # ---
 #
 # This scripts demonstrates how to ingest the famous ImageNet (https://www.image-net.org/)

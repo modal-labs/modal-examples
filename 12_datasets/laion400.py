@@ -1,5 +1,5 @@
 # ---
-# lambda-test: false  # long-running
+# lambda-test: false  # missing-secret
 # ---
 #
 # https://laion.ai/blog/laion-400-open-dataset/

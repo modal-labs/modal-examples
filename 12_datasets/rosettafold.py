@@ -1,5 +1,5 @@
 # ---
-# lambda-test: false  # long-running
+# lambda-test: false  # missing-secret
 # ---
 #
 # This script demonstrated how to ingest the https://github.com/RosettaCommons/RoseTTAFold protein-folding
