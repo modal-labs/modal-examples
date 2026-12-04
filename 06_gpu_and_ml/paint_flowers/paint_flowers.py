@@ -3,6 +3,7 @@
 # args: ["--num_rollouts", "1"]
 # pytest: false
 # env: {"PYTHONWARNINGS": "error,ignore::DeprecationWarning,ignore::ResourceWarning,ignore::UserWarning:distutils.dist,ignore::UserWarning:setuptools.dist"}
+# lambda-test: false  # requires-deployment
 # ---
 #
 # # Painting flowers with code

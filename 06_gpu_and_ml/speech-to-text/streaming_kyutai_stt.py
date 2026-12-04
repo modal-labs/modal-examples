@@ -1,6 +1,5 @@
 # ---
 # mypy: ignore-errors
-# deploy: true
 # ---
 
 # # Stream transcriptions with Kyutai STT

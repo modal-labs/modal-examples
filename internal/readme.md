@@ -3,55 +3,39 @@
 This folder contains internal repository and documentation management code.
 It does not contain examples.
 
-### Continuous Integration and Continuous Deployment
+### Continuous Integration
 
 Modal cares deeply about the correctness of our examples -- we have also
 suffered from janky, poorly-maintained documentation and we do our best to
 ensure that our examples don't pay that forward.
 
-This document explains the CI/CD process we use. It is primarily intended for
+This document explains the CI process we use. It is primarily intended for
 Modal engineers, but if you're contributing an example and have the bandwidth to
 set up the testing as well, we appreciate it!
 
 #### Frontmatter
 
 Examples can include a small frontmatter block in YAML format that controls
-testing and deployment behavior.
+how they are tested.
 
 Fields include:
 
-- `deploy`: If `true`, the example is deployed as a Modal application with
-  `modal deploy`. If `false`, it is not. Default is `false`. Examples should be
-  deployed only if they are a live demo or they are consumed as a service by
-  other examples.
 - `cmd`: The command to run the example for testing. Default is
   `["modal", "run", "<path>"]`. All `path`s should be relative to the
   root directory of the repository.
 - `args`: Arguments to pass to the command. Default is `[]`.
 - `lambda-test`: If `true`, the example is tested with the cli command provided
   in `cmd`. If `false`, it is not. Default is `true`. Note that this controls
-  execution in the CI/CD of this repo _and_ in the continual monitor in
+  execution in the CI of this repo _and_ in the continual monitor in
   `synthetic_monitoring`.
 - `env`: A dictionary of environment variables to include when testing.
-  Default is `{}`, but note that the environment can be modified in the CI/CD of
+  Default is `{}`, but note that the environment can be modified in the CI of
   this repo or in the monitor-based testing.
-
-Below is an example frontmatter for deploying a web app. Note that here we
-`modal serve` in the test so as to not deploy to prod when testing. Note that in
-testing environments, the `MODAL_SERVE_TIMEOUT` environment variable is set so
-that the command terminates.
-
-```yaml
----
-deploy: true
-cmd: ["modal", "serve", "10_integrations/pushgateway.py"]
----
-# example prose and code begins here
-```
 
 #### Testing in GitHub Actions
 
-When a PR is opened or updated, any changed examples are run via GitHub Actions.
+When a PR is opened or updated, GitHub Actions runs changed examples unless
+they set `lambda-test: false`.
 
 You can find the commands used to execute tests in the `.github/workflows`
 directory. These can be used to run the tests locally. You may need to install

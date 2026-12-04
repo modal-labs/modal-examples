@@ -1,5 +1,6 @@
 # ---
 # cmd: ["python", "13_sandboxes/sidecar_traffic_routing.py"]
+# lambda-test: false  #requires-deployment
 # pytest: false
 # ---
 

@@ -1,5 +1,6 @@
 # ---
 # cmd: ["python", "13_sandboxes/sandbox_pool.py", "demo"]
+# lambda-test: false  #requires-deployment
 # pytest: false
 # ---
 

@@ -1,5 +1,6 @@
 # ---
 # cmd: ["python", "13_sandboxes/sandbox_secret_injection.py"]
+# lambda-test: false  #requires-deployment
 # pytest: false
 # ---
 

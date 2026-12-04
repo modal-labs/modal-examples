@@ -1,5 +1,6 @@
 # ---
 # cmd: ["python", "13_sandboxes/sidecar_secrets_injection.py"]
+# lambda-test: false  #requires-deployment
 # pytest: false
 # ---
 

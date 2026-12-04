@@ -1,5 +1,5 @@
 # ---
-# deploy: true
+# lambda-test: false  # missing-secret
 # ---
 
 # # Write to Google Sheets from Postgres

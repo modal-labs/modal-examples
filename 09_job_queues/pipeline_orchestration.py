@@ -1,5 +1,5 @@
 # ---
-# deploy: true
+# lambda-test: false  # requires-deployment
 # ---
 
 # # Orchestrate a multi-step pipeline with Modal Functions

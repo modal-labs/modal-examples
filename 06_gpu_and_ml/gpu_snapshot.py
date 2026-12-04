@@ -1,6 +1,4 @@
 # ---
-# deploy: true
-# cmd: ["python", "06_gpu_and_ml/gpu_snapshot.py"]
 # mypy: ignore-errors
 # ---
 
@@ -57,6 +55,13 @@ class SnapshotEmbedder:
         # later invocations of the Function will start here
         embeddings = self.model.encode(sentences, normalize_embeddings=True)
         return embeddings.tolist()
+
+
+@app.local_entrypoint()
+def main():
+    embedder = SnapshotEmbedder()
+    print("calling Modal Function")
+    print(embedder.run.remote(sentences=["what is the meaning of life?"]))
 
 
 if __name__ == "__main__":

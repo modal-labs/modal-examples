@@ -1,7 +1,3 @@
-# ---
-# deploy: true
-# ---
-
 # # A simple web scraper
 
 # In this guide we'll introduce you to Modal by writing a simple web scraper.

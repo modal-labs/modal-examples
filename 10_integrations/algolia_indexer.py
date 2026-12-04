@@ -1,14 +1,8 @@
-# ---
-# deploy: true
-# env: {"MODAL_ENVIRONMENT": "main"}
-# ---
-
 # # Algolia docsearch crawler
 
 # This tutorial shows you how to use Modal to run the [Algolia docsearch
 # crawler](https://docsearch.algolia.com/docs/legacy/run-your-own/) to index your
-# website and make it searchable. This is not just example code - we run the same
-# code in production to power search on this page (`Ctrl+K` to try it out!).
+# website and make it searchable.
 
 # ## Basic setup
 

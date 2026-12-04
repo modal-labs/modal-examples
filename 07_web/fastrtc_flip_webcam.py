@@ -1,6 +1,5 @@
 # ---
 # cmd: ["modal", "serve", "07_web/fastrtc_flip_webcam.py"]
-# deploy: true
 # ---
 
 # # Run a FastRTC app on Modal
@@ -14,8 +13,6 @@
 
 # In this example, we stream webcam video from a browser to a container on Modal,
 # where the video is flipped, annotated, and sent back with under 100ms of delay.
-# You can try it out [here](https://modal-examples--example-fastrtc-flip-webcam-ui.modal.run/)
-# or just dive straight into the code to run it yourself.
 
 # ## Set up FastRTC on Modal
 
@@ -166,7 +163,7 @@ def ui():
 # To deploy permanently, run
 
 # ```bash
-# modal deploy 07_web_endponts/fastrtc_flip_webcam.py
+# modal deploy 07_web/fastrtc_flip_webcam.py
 # ```
 
 # Note that Modal is a serverless platform with [usage-based pricing](https://modal.com/pricing),

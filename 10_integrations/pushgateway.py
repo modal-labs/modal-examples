@@ -1,5 +1,4 @@
 # ---
-# deploy: true
 # cmd: ["modal", "serve", "10_integrations/pushgateway.py"]
 # ---
 
@@ -139,26 +138,26 @@ app.include(gw_app)
 # ✓ Created objects.
 # ├── 🔨 Created mount /home/ec2-user/modal/examples/10_integrations/pushgateway.py
 # ├── 🔨 Created function ExampleClientApplication.*.
-# ├── 🔨 Created web function serve => https://modal-examples--example-pushgateway-serve.modal.run
-# └── 🔨 Created web function for ExampleClientApplication.hello => https://modal-examples--hello-pushgateway.modal.run
+# ├── 🔨 Created web function serve => https://<pushgateway-hostname>
+# └── 🔨 Created web function for ExampleClientApplication.hello => https://<client-hostname>
 # ✓ App deployed! 🎉
 # ```
 
-# You can now go to both the [client application](https://modal-examples--hello-pushgateway.modal.run)
-# and [Pushgateway](https://modal-examples--example-pushgateway-serve.modal.run) URLs to see the metrics being pushed.
+# You can now go to both the client application and Pushgateway URLs to see the metrics being pushed.
 
 # ## Hooking up Prometheus
 
 # Now that we have metrics in the Pushgateway, we can configure Prometheus to scrape them. This
 # is as simple as adding a new job to your Prometheus configuration. Here's an example configuration
-# snippet:
+# snippet. Replace `<pushgateway-hostname>` with the hostname printed for `serve`:
 
 # ```yaml
 # scrape_configs:
 # - job_name: 'pushgateway'
+#   scheme: https
 #   honor_labels: true # required so that the instance label is preserved
 #   static_configs:
-#   - targets: ['modal-examples--example-pushgateway-serve.modal.run']
+#   - targets: ['<pushgateway-hostname>']
 # ```
 
 # Note that the target will be different if you have a custom domain set up for the Pushgateway,
