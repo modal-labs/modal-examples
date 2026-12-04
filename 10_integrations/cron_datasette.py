@@ -1,7 +1,3 @@
-# ---
-# deploy: true
-# ---
-
 # # Publish interactive datasets with Datasette
 
 # ![Datasette user interface](https://modal-cdn.com/cdnbot/imdb_datasetteqzaj3q9d_a83d82fd.webp)
@@ -9,13 +5,11 @@
 # Build and deploy an interactive movie database that automatically updates daily with the latest IMDb data.
 # This example shows how to serve a Datasette application on Modal with millions of movie and TV show records.
 
-# Try it out for yourself [here](https://modal-examples--example-cron-datasette-ui.modal.run).
-
 # Along the way, we will learn how to use the following Modal features:
 
 # * [Volumes](https://modal.com/docs/guide/volumes): a persisted volume lets us store and grow the published dataset over time.
 
-# * [Scheduled functions](https://modal.com/docs/guide/cron): the underlying dataset is refreshed daily, so we schedule a function to run daily.
+# * [Scheduled Functions](https://modal.com/docs/guide/cron): the underlying dataset is refreshed daily, so we schedule a function to run daily.
 
 # * [Web Functions](https://modal.com/docs/guide/webhooks): exposes the Datasette application for web browser interaction and API requests.
 
@@ -35,8 +29,8 @@ from urllib.request import urlretrieve
 import modal
 
 app = modal.App("example-cron-datasette")
-cron_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
-    "datasette==0.65.1", "sqlite-utils==3.38", "tqdm~=4.67.1", "setuptools<80"
+cron_image = modal.Image.debian_slim(python_version="3.14").uv_pip_install(
+    "datasette==0.65.6", "sqlite-utils~=4.2.2", "tqdm~=4.70.1"
 )
 
 # ## Persistent dataset storage
@@ -401,6 +395,3 @@ def run(force_refresh: bool = False, filter_year: int = None):
     print("\nDatabase ready! You can now run:")
     print("  modal serve cron_datasette.py  # For development")
     print("  modal deploy cron_datasette.py  # For production deployment")
-
-
-# You can explore the data at the [deployed Web Function](https://modal-examples--example-cron-datasette-ui.modal.run).
