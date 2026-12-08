@@ -173,3 +173,29 @@ def main(input: str | None = None, out_dir: str = "./output", full_data: bool = 
                 dest.writelines(results_volume.read_file(entry.path))
             Path(dest.name).replace(path)
         print(path)
+
+
+# ## Predict the backbone of an antibody loop
+#
+# OpenDDE can predict the shape of the CDR-H3 loop in a single-domain antibody
+# (VHH). In the [input JSON](https://github.com/modal-labs/modal-examples/blob/main/06_gpu_and_ml/protein-folding/data/opendde_7st3_vhh_h3_design.json),
+# the ten `X` residues on chain B mark the loop. The rest of the antibody
+# sequence is fixed. The `distance_constraint.site` field guides chain B toward
+# residues 69 and 72 on the antigen (chain A) with an 8 Å distance bound.
+#
+# From the directory containing this script, pass the JSON file to the Modal
+# entrypoint. It sends the job to the GPU Function, which runs
+# `opendde pred --input` and produces one backbone sample without an MSA.
+#
+# ```bash
+# modal run --detach opendde_predict.py --input data/opendde_7st3_vhh_h3_design.json
+# ```
+#
+# Open `output/7st3_vhh_h3_design/seed_101/predictions/7st3_vhh_h3_design_sample_0.cif`
+# in a structure viewer. On chain B, residues 96–105 are labeled `UNK` and
+# contain the predicted backbone atoms.
+#
+# ## References
+#
+# For more advanced OpenDDE examples, see the [backbone design tutorial](https://github.com/aurekaresearch/OpenDDE/blob/main/docs/design.md).
+# To configure the OpenDDE runner, see the [inference guide](https://github.com/aurekaresearch/OpenDDE/blob/main/docs/inference_instructions.md).
