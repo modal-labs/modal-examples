@@ -1,4 +1,4 @@
-# # Co-fold proteins and ligands with OpenDDE v2
+# # Co-folding and Design new biologics with OpenDDE v2
 #
 # Use [OpenDDE v2](https://huggingface.co/aurekaresearch/OpenDDE) on one H100
 # to predict a joint structure for a short peptide and an acetate ion.
