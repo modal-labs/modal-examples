@@ -354,6 +354,7 @@ def ui():
             "allow_download": True,
             "facet_time_limit_ms": 5000,
             "allow_facet": True,
+            "default_allow_sql": False,
         },
         metadata=metadata,
     )
