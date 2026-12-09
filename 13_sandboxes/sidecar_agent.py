@@ -282,7 +282,9 @@ def main():
             WORKER,
             app=app,
             image=worker_image,
-            outbound_cidr_allowlist=[],
+            outbound_policy=modal.OutboundPolicy(
+                routes=[modal.OutboundRoute.any().block()]
+            ),
             timeout=10 * MINUTES,
             readiness_probe=modal.Probe.with_tcp(8080),
         )

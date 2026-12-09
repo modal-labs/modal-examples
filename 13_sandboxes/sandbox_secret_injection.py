@@ -14,10 +14,11 @@
 # Sandbox, as it might decide to exfiltrate it and send it to someone who
 # shouldn't have access to the token.
 
-# An [Outbound Policy](https://modal.com/docs/guide/sandbox-secret-injection)
-# solves this by injecting headers into outbound HTTPS requests _outside_ the
-# Sandbox. The secret never appears in the Sandbox's environment, but we can
-# still make authorized calls to our API.
+# An [Outbound Policy](https://modal.com/docs/guide/outbound-policies)
+# solves this with an HTTPS route that
+# [injects headers](https://modal.com/docs/guide/sandbox-secret-injection) into
+# outbound HTTPS requests _outside_ the Sandbox. The secret never appears in the
+# Sandbox's environment, but we can still make authorized calls to our API.
 
 # This example stands in for the external API with a mock weather API deployed
 # as a Modal [Web Function](https://modal.com/docs/guide/webhooks). It requires
@@ -31,7 +32,6 @@ from urllib.parse import urlparse
 
 import fastapi
 import modal
-import modal.experimental
 
 app = modal.App.lookup("example-sandbox-outbound-policy", create_if_missing=True)
 
@@ -83,15 +83,24 @@ api_host = urlparse(api_url).hostname
 
 # ## Define the Outbound Policy
 
-# We can define an Outbound Policy with a header replacement that uses the
-# Secret with the API key and injects it into outgoing HTTPS requests from a
-# Sandbox. We scope the replacement to a single domain so we don't leak the
+# We can define an Outbound Policy with an HTTPS route whose header replacement
+# uses the Secret with the API key and injects it into outgoing HTTPS requests
+# from a Sandbox. We scope the route to a single domain so we don't leak the
 # secret to other services that might be called from within the Sandbox.
+# We opt into HTTPS request modification with `allow_tls_decryption=True`, and
+# allow all other traffic through with `modal.OutboundRoute.any()`.
 
-outbound_policy = modal.experimental.OutboundPolicy().with_header_replacement(
-    domain=api_host,
-    secret=api_secret,
-    headers={"Authorization": "Bearer $API_KEY"},
+outbound_policy = modal.OutboundPolicy(
+    allow_tls_decryption=True,
+    routes=[
+        modal.OutboundRoute.https(
+            domains=[api_host],
+            header_replacements=[
+                {"secret": api_secret, "headers": {"Authorization": "Bearer $API_KEY"}},
+            ],
+        ),
+        modal.OutboundRoute.any(),
+    ],
 )
 
 # ## Create the Sandbox and call the API
@@ -105,7 +114,7 @@ sb = modal.Sandbox.create(
     str(5 * MINUTES),
     app=app,
     image=image,
-    _experimental_outbound_policy=outbound_policy,
+    outbound_policy=outbound_policy,
 )
 
 

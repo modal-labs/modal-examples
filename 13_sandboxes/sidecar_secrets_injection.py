@@ -160,9 +160,10 @@ sandbox_image = modal.Image.debian_slim(python_version="3.12")
 
 # ## Start the Sandbox
 
-# The Sandbox is told where the proxy is but is given no Secrets. An empty
-# `outbound_cidr_allowlist` cuts off its access to the public internet while leaving the
-# private network to its Sidecars intact, so the proxy becomes the Sandbox's only way out.
+# The Sandbox is told where the proxy is but is given no Secrets. An
+# [Outbound Policy](https://modal.com/docs/guide/outbound-policies) that blocks all traffic
+# cuts off its access to the public internet while leaving the private network to its
+# Sidecars intact, so the proxy becomes the Sandbox's only way out.
 
 # We pass no command, so the Sandbox stays alive waiting for us to send it work.
 
@@ -171,7 +172,9 @@ with modal.enable_output():
         app=app,
         image=sandbox_image,
         env={"API_BASE_URL": PROXY_URL},
-        outbound_cidr_allowlist=[],
+        outbound_policy=modal.OutboundPolicy(
+            routes=[modal.OutboundRoute.any().block()]
+        ),
         timeout=5 * MINUTES,
     )
 print(f"Sandbox ID: {sandbox.object_id}")
@@ -200,7 +203,7 @@ sandbox.exec(
 # ## Call the API from the Sandbox
 
 # The code below runs inside the Sandbox. It first tries to connect to the Web Function
-# directly, which is blocked by the allowlist, then calls through the proxy, which swaps
+# directly, which is blocked by the Outbound Policy, then calls through the proxy, which swaps
 # in the real key on the way through.
 
 # Note that the call itself is unmodified from what it would be without a proxy: it
@@ -238,7 +241,7 @@ if process.wait() != 0:
 
 # ```
 # API_KEY in Sandbox env: False
-# Direct connection to workspace--example-sidecar-secrets-injection-web-greet.modal.run: blocked (TimeoutError)
+# Direct connection to workspace--example-sidecar-secrets-injection-web-greet.modal.run: blocked (gaierror)
 # Calling http://egress-proxy:8080 with an invalid key
 # Response: Hello from a secret-gated endpoint.
 # ```
