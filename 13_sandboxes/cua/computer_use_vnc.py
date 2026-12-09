@@ -311,6 +311,9 @@ async def start_session(task: str):
 # The code below is a simple FastAPI app that serves the web UI and the API.
 
 web_app = fastapi.FastAPI()
+sessions = modal.Dict.from_name(
+    "example-computer-use-vnc-sessions", create_if_missing=True
+)
 
 
 @web_app.get("/")
@@ -324,13 +327,17 @@ async def create_session(body: dict):
     if not task:
         raise fastapi.HTTPException(status_code=400, detail="Task must not be empty.")
     try:
-        return await start_session.remote.aio(task)
+        session = await start_session.remote.aio(task)
     except Exception as exc:
         raise fastapi.HTTPException(500, f"Starting Sandbox: {exc}") from exc
+    await sessions.put.aio(session["sandbox_id"], True)
+    return session
 
 
 @web_app.get("/api/session/{sandbox_id}")
 async def session_status(sandbox_id: str):
+    if not await sessions.contains.aio(sandbox_id):
+        raise fastapi.HTTPException(404, "Session not found.")
     sandbox = modal.Sandbox.from_id(sandbox_id)
     try:
         returncode = await sandbox.poll.aio()
