@@ -538,6 +538,11 @@ def frontend_app():
             ),
         )
 
+    fast_app.router.routes = [
+        r
+        for r in fast_app.router.routes
+        if not {"fname", "ext"} <= set(getattr(r, "param_convertors", {}))
+    ]
     return fast_app
 
 
