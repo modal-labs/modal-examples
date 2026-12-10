@@ -7,10 +7,13 @@
 
 # [Ideogram 4.6 Dev](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev) is a
 # 9.3B-parameter diffusion model that generates images from text and edits existing
-# images using natural-language instructions. This example uses the BF16 weights
-# with Hugging Face Diffusers on an [H100 GPU](https://modal.com/docs/guide/gpu).
+# images using natural-language instructions.
+#
+# In this example, a Modal container loads the BF16 weights on an
+# [H100 GPU](https://modal.com/docs/guide/gpu). Your local command sends a prompt,
+# gets back a PNG, then sends the PNG back with instructions for how to edit it.
 
-# ## Get access to the weights
+# ## Set up
 
 # The weights are gated and have a [separate license](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev/blob/main/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL).
 # It allows non-commercial use and commercial use by companies with less than
@@ -19,15 +22,27 @@
 # Review the full terms before using the weights.
 
 # Accept the license on the [model page](https://huggingface.co/ideogram-ai/Ideogram-4.6-dev)
-# and create a [Hugging Face token](https://huggingface.co/settings/tokens) with
-# read access to the model. Set `HF_TOKEN` in a [Modal Secret](https://modal.com/secrets)
-# named `huggingface-secret`, or reuse an existing Secret whose token already has access.
+# while signed in to Hugging Face. Then create a
+# [Hugging Face token](https://huggingface.co/settings/tokens) with read access
+# to the model. A Modal [Secret](https://modal.com/docs/guide/secrets) passes
+# that token to the GPU container as `HF_TOKEN`.
+#
+# If you already have a `huggingface-secret` in the Modal Environment where
+# you run this example, you can reuse it if its token can read this model.
+# Otherwise, create it in that Environment:
+#
+# ```bash
+# modal secret create --env <environment-name> huggingface-secret HF_TOKEN=hf_...
+# ```
 
 from io import BytesIO
 from pathlib import Path
 
 import modal
 
+app = modal.App("example-ideogram-4-6")
+
+MINUTES = 60  # seconds
 MODEL_ID = "ideogram-ai/Ideogram-4.6-dev"
 MODEL_REVISION = "3293483fef40536b15b2edbb9696ecb870432493"
 
@@ -52,8 +67,8 @@ image = (
     .env({"HF_HUB_CACHE": "/cache", "HF_XET_HIGH_PERFORMANCE": "1"})
 )
 
-app = modal.App("example-ideogram-4-6", image=image)
 cache = modal.Volume.from_name("hf-hub-cache", create_if_missing=True)
+hf_secret = modal.Secret.from_name("huggingface-secret", required_keys=["HF_TOKEN"])
 
 with image.imports():
     import torch
@@ -69,10 +84,11 @@ with image.imports():
 
 
 @app.cls(
+    image=image,
     gpu="H100",
-    timeout=30 * 60,
+    timeout=30 * MINUTES,
     volumes={"/cache": cache},
-    secrets=[modal.Secret.from_name("huggingface-secret", required_keys=["HF_TOKEN"])],
+    secrets=[hf_secret],
 )
 class Model:
     @modal.enter()
@@ -103,7 +119,7 @@ class Model:
         return output.getvalue()
 
 
-# ## Run the example
+# ## Put it all together
 
 # By default the example generates an image, then uses it as the reference for
 # a second call that edits it. Both PNGs are saved locally.
