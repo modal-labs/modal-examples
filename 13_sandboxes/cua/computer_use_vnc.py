@@ -1,7 +1,3 @@
-# ---
-# lambda-test: false
-# ---
-
 # # Watch a Browser Use agent drive Chromium over VNC
 
 # Computer-use agents are LLMs that can interact with a web browser in a loop.
@@ -9,15 +5,15 @@
 # decide what to click or type next, take that action, and look again.
 #
 # This example builds one with [Browser Use](https://docs.browser-use.com/).
-# An open-weights model served from a Modal
-# [Endpoint](https://modal.com/docs/guide/endpoints) powers the agent. The agent
+# An open-weights model on a [Model API](https://modal.com/docs/guide/model-apis)
+# powers the agent. The agent
 # drives Chromium inside a Modal Sandbox running in a
 # [VM](https://modal.com/docs/guide/sandboxes#runtimes),
 # while a small web UI embeds a noVNC desktop so you can watch it work in real-time.
 
 # ## Run the example
 #
-# The model Endpoint requires a [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth).
+# The Model API requires a [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth).
 # Create a scoped token in an RBAC-enabled Workspace, grant it access to the
 # Environment where you'll run this example, and store it in a Modal
 # [Secret](https://modal.com/docs/guide/secrets):
@@ -60,15 +56,13 @@ app = modal.App("example-computer-use-vnc")
 MINUTES = 60
 
 # We could point Browser Use at a hosted provider like OpenAI or Anthropic using
-# your API key. For our purposes, however, we serve an open-weights model
-# ourselves via a Modal [Endpoint](https://modal.com/docs/guide/endpoints).
-# It takes one command to create an OpenAI-compatible server for the agent to
-# call. The agent authenticates with your Proxy Token instead of an external API
-# key, and the whole demo runs on Modal.
+# your API key. For our purposes, however, we use the open-weights
+# [Qwen4 35B A3B](https://modal.com/library/qwen/qwen4-35b-a3b) on a
+# [Model API](https://modal.com/docs/guide/model-apis) from Modal. The agent
+# authenticates with your Proxy Token instead of an external API key.
 
-ENDPOINT_MODEL = "Qwen/Qwen3.6-27B-FP8"
-ENDPOINT_NAME = "example-computer-use-vnc"
-ENDPOINT_ROUTING_REGION = "us-west"
+ENDPOINT_MODEL = "Qwen/Qwen4-35B-A3B"
+ENDPOINT_NAME = "example-qwen4-35b-a3b"
 ENDPOINT_WARMUP_TIME = 5 * MINUTES
 endpoint_server = modal.Server.from_name(f"ep-{ENDPOINT_NAME}", "Server")
 proxy_token_secret = modal.Secret.from_name(
@@ -77,6 +71,9 @@ proxy_token_secret = modal.Secret.from_name(
 )
 
 VNC_PORT = 6080
+PROXY_NAME = "model-proxy"
+PROXY_PORT = 8080
+PROXY_URL = f"http://{PROXY_NAME}:{PROXY_PORT}"
 SESSION_START_TIMEOUT = 2 * MINUTES
 SANDBOX_TIMEOUT = 60 * MINUTES
 
@@ -96,6 +93,7 @@ base_image = modal.Image.debian_slim(python_version="3.12")
 web_image = base_image.uv_pip_install("fastapi[standard]==0.139.2").add_local_file(
     PAGE_PATH, remote_path=PAGE_REMOTE
 )
+proxy_image = modal.Image.from_registry("caddy:2.11")
 sandbox_image = (
     base_image.apt_install("novnc", "websockify", "x11vnc", "xvfb")
     .uv_pip_install("browser-use==0.13.6", "playwright==1.61.0")
@@ -133,9 +131,6 @@ AGENT_SCRIPT = textwrap.dedent(
     from browser_use import Agent, Browser, ChatOpenAI, Tools
 
     base_url = os.environ["ENDPOINT_BASE_URL"]
-    proxy_token = (
-        f"{os.environ['MODAL_PROXY_TOKEN_ID']}.{os.environ['MODAL_PROXY_TOKEN_SECRET']}"
-    )
     start_page = "data:text/html," + urllib.parse.quote(
         "<body style='margin:0;background:#222;color:#ddd;font:28px system-ui;"
         "display:grid;place-items:center;height:100vh'>Starting desktop...</body>"
@@ -144,9 +139,7 @@ AGENT_SCRIPT = textwrap.dedent(
 
     def wait_for_endpoint() -> str:
         deadline = time.monotonic() + int(os.environ["ENDPOINT_WARMUP_TIME"])
-        request = urllib.request.Request(
-            f"{base_url}/v1/models", headers={"Authorization": f"Bearer {proxy_token}"}
-        )
+        request = urllib.request.Request(f"{base_url}/v1/models")
         while True:
             try:
                 with urllib.request.urlopen(request, timeout=5) as response:
@@ -156,7 +149,7 @@ AGENT_SCRIPT = textwrap.dedent(
             except Exception:
                 pass
             if time.monotonic() >= deadline:
-                raise TimeoutError("Timed out waiting for the model Endpoint.")
+                raise TimeoutError("Timed out waiting for the Model API.")
             time.sleep(1)
 
 
@@ -173,7 +166,7 @@ AGENT_SCRIPT = textwrap.dedent(
         model = await asyncio.to_thread(wait_for_endpoint)
         llm = ChatOpenAI(
             model=model,
-            api_key=proxy_token,
+            api_key="unused",
             base_url=f"{base_url}/v1",
             reasoning_effort="none",
             reasoning_models=[model],
@@ -188,7 +181,8 @@ AGENT_SCRIPT = textwrap.dedent(
             llm_timeout=3 * 60,
         )
         history = await agent.run()
-        result = history.final_result() or "Agent stopped without a final result."
+        if not (result := history.final_result()):
+            raise SystemExit("Agent stopped without a final result.")
         print(os.environ["RESULT_PREFIX"] + json.dumps(result), flush=True)
 
 
@@ -196,12 +190,12 @@ AGENT_SCRIPT = textwrap.dedent(
     """
 ).strip()
 
-# ## Creating the dedicated Endpoint
+# ## Creating the Model API
 
-# The Endpoint can take time to become ready because its containers scale to zero.
+# A new Model API takes a moment to get its URL and start answering.
 # Startup waits in two places:
-# 1. `start_session` waits for a new Endpoint to register its Server and expose a URL.
-# 2. The Sandbox waits until the endpoint is ready before starting the agent.
+# 1. `start_session` waits for a new Model API to register its Server and expose a URL.
+# 2. The Sandbox waits until the Model API is ready before starting the agent.
 
 
 def create_endpoint_if_missing() -> None:
@@ -216,12 +210,11 @@ def create_endpoint_if_missing() -> None:
         [
             *command,
             "create",
+            "--shared",
             "--name",
             ENDPOINT_NAME,
             "--model",
             ENDPOINT_MODEL,
-            "--routing-region",
-            ENDPOINT_ROUTING_REGION,
         ],
         check=True,
     )
@@ -259,6 +252,10 @@ def is_server_up(url: str) -> bool:
 # The browser embeds that URL and polls the status route with the ID. When the
 # agent exits, the Sandbox terminates and the status route returns its final
 # result. A failed startup terminates the Sandbox before returning the error.
+#
+# The Proxy Token lives only in a Caddy proxy
+# [Sidecar](https://modal.com/docs/guide/sandbox-sidecars) which adds it to
+# requests.
 
 
 @app.function(image=web_image, timeout=SESSION_START_TIMEOUT + 30)
@@ -268,6 +265,7 @@ async def start_session(task: str):
         deadline = time.monotonic() + SESSION_START_TIMEOUT
         await asyncio.to_thread(create_endpoint_if_missing)
         endpoint_url = await wait_for_endpoint_url(deadline)
+        sidecar_image = await proxy_image.build.aio()
         sandbox = await modal.Sandbox.create.aio(
             "bash",
             "-lc",
@@ -279,14 +277,30 @@ async def start_session(task: str):
                 "AGENT_SCRIPT": AGENT_SCRIPT,
                 "AGENT_TASK": task,
                 "DESKTOP_READY_PATH": DESKTOP_READY_PATH,
-                "ENDPOINT_BASE_URL": endpoint_url,
+                "ENDPOINT_BASE_URL": PROXY_URL,
                 "ENDPOINT_WARMUP_TIME": str(ENDPOINT_WARMUP_TIME),
                 "RESULT_PREFIX": RESULT_PREFIX,
             },
-            secrets=[proxy_token_secret],
             encrypted_ports=[VNC_PORT],
+            memory=1536,
             timeout=SANDBOX_TIMEOUT,
             readiness_probe=modal.Probe.with_exec("test", "-f", DESKTOP_READY_PATH),
+            experimental_options={"vm_sidecar_memory_reserve_mib": 256},
+        )
+        await sandbox._experimental_sidecars.create.aio(
+            "caddy",
+            "reverse-proxy",
+            "--from",
+            f":{PROXY_PORT}",
+            "--to",
+            endpoint_url,
+            "--change-host-header",
+            "--header-up",
+            "Authorization: Bearer {env.MODAL_PROXY_TOKEN_ID}.{env.MODAL_PROXY_TOKEN_SECRET}",
+            name=PROXY_NAME,
+            image=sidecar_image,
+            secrets=[proxy_token_secret],
+            experimental_memory_reserve_consume_mib=256,
         )
         remaining = max(1, int(deadline - time.monotonic()))
         await sandbox.wait_until_ready.aio(timeout=remaining)
@@ -377,8 +391,7 @@ def web():
 # We can test this example programmatically without the web UI.
 # The entrypoint below hits `POST /api/session` on the ephemeral web App,
 # asserts the Sandbox and noVNC URL came back,
-# checks that `GET /api/session/{id}` reports a live session, and
-# terminates the Sandbox.
+# then waits for `GET /api/session/{id}` to report the agent's result.
 
 
 @app.local_entrypoint()
@@ -413,26 +426,29 @@ def test_session(
         raise RuntimeError(f"noVNC not reachable at {watch_url}")
 
     status_url = f"{url.rstrip('/')}/api/session/{sandbox_id}"
-    with urllib.request.urlopen(status_url, timeout=30) as response:
-        status = json.loads(response.read().decode())
+    deadline = time.monotonic() + 10 * MINUTES
+    while True:
+        with urllib.request.urlopen(status_url, timeout=30) as response:
+            status = json.loads(response.read().decode())
+        if status.get("state") != "running" or time.monotonic() >= deadline:
+            break
+        time.sleep(5)
     print(f"status={status}")
-    if status.get("state") not in ("running", "succeeded"):
-        raise RuntimeError(f"Unexpected session state: {status}")
-
-    sandbox = modal.Sandbox.from_id(sandbox_id)
-    sandbox.terminate()
-    print("session start ok")
+    modal.Sandbox.from_id(sandbox_id).terminate()
+    if status.get("state") != "succeeded":
+        raise RuntimeError(f"Session did not succeed: {status}")
+    print("session ok")
 
 
 # ## Cleaning up
 
 # Each Sandbox uses the agent process as its entrypoint, so it stops when the
 # task finishes or its timeout expires. Startup failures terminate it
-# immediately, and `test_session` terminates the Sandbox after the API check.
+# immediately, and `test_session` terminates the Sandbox after reading its result.
 #
-# Stop `modal serve` with `Ctrl-C`. The dedicated Endpoint scales to zero when idle,
-# but remains available for later prompts. Shut it down when you are done:
+# Stop `modal serve` with `Ctrl-C`. The Model API is billed per token and stays
+# so later sessions can reuse it. Stop it when you are done:
 #
 # ```bash
-# modal endpoint stop example-computer-use-vnc
+# modal endpoint stop example-qwen4-35b-a3b
 # ```
