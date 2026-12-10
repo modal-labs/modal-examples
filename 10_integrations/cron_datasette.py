@@ -30,7 +30,10 @@ import modal
 
 app = modal.App("example-cron-datasette")
 cron_image = modal.Image.debian_slim(python_version="3.14").uv_pip_install(
-    "datasette==0.65.6", "sqlite-utils~=4.2.2", "tqdm~=4.70.1"
+    "datasette==0.65.6",
+    "pysqlite3-binary==0.5.4.post2",
+    "sqlite-utils~=4.2.2",
+    "tqdm~=4.70.1",
 )
 
 # ## Persistent dataset storage
@@ -354,7 +357,6 @@ def ui():
             "allow_download": True,
             "facet_time_limit_ms": 5000,
             "allow_facet": True,
-            "default_allow_sql": False,
         },
         metadata=metadata,
     )
