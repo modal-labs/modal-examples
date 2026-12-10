@@ -15,7 +15,7 @@
 # to do significant work after being created, like downloading code, installing
 # dependencies, or running tests, before they are ready to serve requests.
 #
-# It uses a [Modal Queue](https://modal.com/docs/guide/dicts-and-queues#modal-queues)
+# It uses a [Modal Queue](https://modal.com/docs/guide/queues)
 # to store references to the warm Sandboxes, and functionality to maintain the pool
 # by adding and removing Sandboxes, checking the current size, etc.
 #

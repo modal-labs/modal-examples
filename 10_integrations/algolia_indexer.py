@@ -14,7 +14,7 @@ import subprocess
 
 import modal
 
-# Modal lets you [use and extend existing Docker images](https://modal.com/docs/guide/custom-container#use-an-existing-container-image-with-from_registry),
+# Modal lets you [use and extend existing Docker images](https://modal.com/docs/guide/existing-images#load-an-image-from-a-public-registry-with-from_registry),
 # as long as they have `python` and `pip` available. We'll use the official crawler image built by Algolia, with a small
 # adjustment: since this image has `python` symlinked to `python3.6` and Modal is not compatible with Python 3.6, we
 # install Python 3.11 and symlink that as the `python` executable instead.

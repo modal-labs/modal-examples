@@ -270,7 +270,7 @@ def chunked(seq: list[T], subseq_size: int) -> Iterator[list[T]]:
 # decorator, and (2) the `n_engines` class property.
 # In `init_engines`, we are creating exactly one inference
 # engine for each concurrently-passed batch of data. This is critical for packing a GPU with
-# multiple simultaneously operating models. The [@modal.enter](https://modal.com/docs/reference/modal.enter#modalenter)
+# multiple simultaneously operating models. The [@modal.enter](https://modal.com/docs/sdk/py/latest/enter)
 # decorator ensures that this method is called once per container, on startup (and `exit` is
 # run once, on shutdown).
 @app.cls(
