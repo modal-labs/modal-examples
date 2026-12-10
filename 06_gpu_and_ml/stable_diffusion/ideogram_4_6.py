@@ -35,6 +35,7 @@
 # modal secret create --env <environment-name> huggingface-secret HF_TOKEN=hf_...
 # ```
 
+import json
 from io import BytesIO
 from pathlib import Path
 
@@ -73,14 +74,17 @@ hf_secret = modal.Secret.from_name("huggingface-secret", required_keys=["HF_TOKE
 with image.imports():
     import torch
     from diffusers import Ideogram46Pipeline
+    from diffusers.utils import load_image
     from PIL import Image
 
 # ## Run generation and editing on the GPU
 
-# Load the pipeline once per container with `@modal.enter()`. The pipeline
-# defaults to the model's recommended 12 denoising steps. To edit an image, pass
-# it as a reference instead of setting output dimensions: the pipeline then
-# uses the dimensions of the reference.
+# Load the pipeline once per container with `@modal.enter()`. We keep the
+# [recommended sampler settings](https://huggingface.co/docs/diffusers/main/en/api/pipelines/ideogram4_6):
+# 12 denoising steps, the resolution-aware logit-normal schedule, and no
+# classifier-free guidance. To edit an image, pass it as a reference and omit
+# the output dimensions. The pipeline matches the reference size and uses
+# OpenCV to restore pixels it identifies as unchanged.
 
 
 @app.cls(
@@ -110,7 +114,7 @@ class Model:
             with Image.open(BytesIO(reference)) as source:
                 result = self.pipe(
                     prompt,
-                    reference_images=[[source.convert("RGB")]],
+                    reference_images=[[load_image(source)]],
                     generator=generator,
                 )
 
@@ -118,6 +122,71 @@ class Model:
         result.images[0].save(output, format="PNG")
         return output.getvalue()
 
+
+# ## Write the captions
+
+# Ideogram accepts plain text, but its [prompting guide](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md)
+# recommends structured JSON. The generation caption describes the whole image,
+# with a literal text field and bounding boxes in normalized coordinates
+# `[y_min, x_min, y_max, x_max]`. The edit uses an instruction caption: it
+# names the reference, specifies one change, and says what to keep. We write
+# both captions directly so we don't need a separate prompt upsampler.
+
+POSTER_CAPTION = {
+    "high_level_description": "A full-bleed retro space travel graphic with a single title above a centered rocket.",
+    "style_description": {
+        "aesthetics": "bold, minimal, high contrast",
+        "lighting": "flat and even",
+        "medium": "graphic_design",
+        "art_style": "flat vector artwork, simple geometric shapes",
+        "color_palette": ["#B84324", "#FFF0CD", "#1B2838"],
+    },
+    "compositional_deconstruction": {
+        "background": "A solid burnt-orange field fills the square canvas edge to edge.",
+        "elements": [
+            {
+                "type": "text",
+                "bbox": [110, 120, 240, 880],
+                "text": "LIFTOFF",
+                "desc": "One centered line of bold ivory uppercase sans-serif lettering.",
+            },
+            {
+                "type": "obj",
+                "bbox": [315, 310, 830, 690],
+                "desc": "A simple ivory rocket with a round navy porthole and a small stylized ivory exhaust plume. The rocket is centered below the title and points straight up.",
+            },
+        ],
+    },
+}
+
+RECOLOR_CAPTION = {
+    "instruction_caption": {
+        "high_level_instruction": "Recolor the rocket body and fins from image 1, leaving the rest of the graphic unchanged.",
+        "content_change_instructions": [],
+        "content_that_stay_the_same": [
+            {
+                "type": "text_reference:text_same",
+                "desc": 'Keep the ivory "LIFTOFF" title from image 1 exactly as it is.',
+            },
+            {
+                "type": "background_reference",
+                "desc": "Keep the edge-to-edge burnt-orange background from image 1.",
+            },
+        ],
+        "style_change_instructions": [
+            {
+                "type": "color_palette",
+                "desc": "Change only the body and fins of the rocket from image 1 from ivory to bright turquoise. Keep the navy porthole and ivory exhaust plume unchanged.",
+            },
+        ],
+        "style_that_stay_the_same": [
+            {
+                "type": "style_reference",
+                "desc": "Keep the flat vector style and layout of image 1.",
+            },
+        ],
+    },
+}
 
 # ## Put it all together
 
@@ -137,11 +206,10 @@ class Model:
 
 @app.local_entrypoint()
 def main(
-    prompt: str = (
-        "A screen-printed poster of a rocket taking off, with the words "
-        "'NEXT STOP: ORBIT' in bold cream lettering on a rust-orange background."
+    prompt: str = json.dumps(POSTER_CAPTION, separators=(",", ":"), ensure_ascii=False),
+    edit_prompt: str = json.dumps(
+        RECOLOR_CAPTION, separators=(",", ":"), ensure_ascii=False
     ),
-    edit_prompt: str = "Make the background midnight blue. Keep the lettering and rocket unchanged.",
     image_path: str = "",
     output_dir: str = "/tmp/ideogram-4-6",
     seed: int = 0,
