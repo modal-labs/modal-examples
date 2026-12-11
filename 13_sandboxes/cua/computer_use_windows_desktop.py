@@ -489,14 +489,16 @@ def verify_task(sandbox, task):
 
 # ## Reuse the model and run one agent per desktop
 #
-# The [Model API](https://modal.com/docs/guide/model-apis) serves Qwen outside
+# The [Model API](https://modal.com/docs/guide/model-apis) serves the model outside
 # the Windows Sandboxes. Run each loop in a Modal Function. Give the Function
 # a [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth) allowed in
 # your Environment, stored in a Secret named example-proxy-token with keys
 # MODAL_PROXY_TOKEN_ID and MODAL_PROXY_TOKEN_SECRET.
 
-MODEL = "Qwen/Qwen4-35B-A3B"
-ENDPOINT = "example-qwen4-35b-a3b"
+MODEL_APIS = {
+    "zai-org/GLM-5.4": "example-glm-5-4",
+    "Qwen/Qwen4-35B-A3B": "example-qwen4-35b-a3b",
+}
 TOKEN_KEYS = ["MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"]
 if token := os.environ.get("MODAL_MODEL_PROXY_TOKEN"):
     token_id, token_secret_value = token.split(".", 1)
@@ -509,20 +511,21 @@ else:
     )
 
 
-def create_endpoint_if_missing():
+def create_endpoint_if_missing(model):
+    name = MODEL_APIS[model]
     cli = [sys.executable, "-m", "modal", "endpoint"]
     endpoints = json.loads(subprocess.check_output([*cli, "list", "--json"], text=True))
-    if not any(endpoint["name"] == ENDPOINT for endpoint in endpoints):
+    if not any(endpoint["name"] == name for endpoint in endpoints):
         subprocess.run(
-            [*cli, "create", "--shared", "--name", ENDPOINT, "--model", MODEL],
+            [*cli, "create", "--shared", "--name", name, "--model", model],
             check=True,
         )
 
 
-def ask_model(url, system, prompt, png):
+def ask_model(url, model, system, prompt, png):
     screenshot_url = "data:image/png;base64," + base64.b64encode(png).decode()
     body = {
-        "model": MODEL,
+        "model": model,
         "messages": [
             {"role": "system", "content": system},
             {
@@ -556,11 +559,13 @@ def ask_model(url, system, prompt, png):
 
 
 @app.function(secrets=[token_secret], timeout=900)
-def run_agent(sandbox_id: str, task_index: int, max_steps: int) -> bool:
+def run_agent(
+    sandbox_id: str, task_index: int, model: str, max_steps: int
+) -> tuple[bool, int]:
     sandbox = modal.Sandbox.from_id(sandbox_id)
     task = TASKS[task_index]
     name, _, instruction, _, _ = task
-    endpoint = modal.Server.from_name(f"ep-{ENDPOINT}", "Server")
+    endpoint = modal.Server.from_name(f"ep-{MODEL_APIS[model]}", "Server")
     for _ in range(60):
         try:
             if url := endpoint.get_url():
@@ -587,6 +592,7 @@ Use hotkeys like ctrl+s or enter. Use the GUI, never a shell. Prefer keyboard
 shortcuts and use full paths in dialogs. Finish only after the task is complete."""
         arguments = ask_model(
             url,
+            model,
             system,
             f"{name}: {instruction}\nRecent actions:\n" + "\n".join(notes[-10:]),
             png,
@@ -603,12 +609,12 @@ shortcuts and use full paths in dialogs. Finish only after the task is complete.
         print(f"{name} step {step}: {notes[-1] if action != 'done' else 'done'}")
         if action == "done" or action == "press_key":
             if verify_task(sandbox, task):
-                return True
+                return True, step
             if action == "done":
                 notes.append(
                     "The requested result did not verify. Check and save your work."
                 )
-    return verify_task(sandbox, task)
+    return verify_task(sandbox, task), max_steps
 
 
 # ## Run the demo
@@ -617,6 +623,9 @@ shortcuts and use full paths in dialogs. Finish only after the task is complete.
 #
 # modal run computer_use_windows_desktop.py --n 8
 #
+# Select a Model API with `--model zai-org/GLM-5.4` or
+# `--model Qwen/Qwen4-35B-A3B`.
+#
 # Open the localhost URL printed by the script. Keep this terminal running:
 # the Sandboxes are terminated when the demo exits.
 
@@ -624,10 +633,13 @@ shortcuts and use full paths in dialogs. Finish only after the task is complete.
 @app.local_entrypoint()
 def main(
     n: int = 1,
+    model: str = "Qwen/Qwen4-35B-A3B",
     max_steps: int = 24,
     hold: int = 15,
     build_only: bool = False,
 ):
+    if model not in MODEL_APIS:
+        raise ValueError(f"Choose a model: {', '.join(MODEL_APIS)}")
     if not 1 <= n <= len(TASKS) or max_steps < 1 or hold < 0:
         raise ValueError(
             "Use 1–8 desktops, a positive max-steps, and a nonnegative hold."
@@ -668,24 +680,35 @@ def main(
             for sandbox, task in desktops
         ]
         server = serve_grid(tiles)
-        create_endpoint_if_missing()
+        create_endpoint_if_missing(model)
         with ThreadPoolExecutor(max_workers=n) as pool:
             list(pool.map(lambda entry: prepare_task(*entry), desktops))
+
+        print(f"Running {n} desktop tasks with {model}", flush=True)
+        agents_started = time.monotonic()
 
         def solve(entry):
             index, (sandbox, task) = entry
             tile = tiles[index]
             tile["status"] = "Working"
+            started = time.monotonic()
             try:
-                verified = run_agent.remote(sandbox.object_id, index, max_steps)
+                verified, steps = run_agent.remote(
+                    sandbox.object_id, index, model, max_steps
+                )
                 tile["status"] = "Verified" if verified else "Not verified"
-                print(f"{task[0]}: {tile['status']}", flush=True)
+                elapsed = time.monotonic() - started
+                print(
+                    f"{task[0]}: {tile['status']} ({steps} steps, {elapsed:.1f}s)",
+                    flush=True,
+                )
             except Exception as error:
                 tile["status"] = "Failed"
                 print(f"{task[0]}: {error}", flush=True)
 
         with ThreadPoolExecutor(max_workers=n) as pool:
             list(pool.map(solve, enumerate(desktops)))
+        print(f"Agent wall time: {time.monotonic() - agents_started:.1f}s", flush=True)
         time.sleep(hold)
     finally:
         if server:
