@@ -123,7 +123,7 @@ elif name == 'press_key':
 """
 
 
-UIA_TASKS = {"expenses.ods", "Downloads", "Settings"}
+UIA_TASKS = {"expenses.ods", "Downloads", "sunset.png", "Settings"}
 UIA = r"""
 import ctypes
 import uiautomation as auto
@@ -276,53 +276,65 @@ class Form(SimpleHTTPRequestHandler):
 HTTPServer(('127.0.0.1', 8765), lambda *a: Form(*a, directory=r'C:\ModalDemo')).serve_forever()
 """
 
-MINES = """<title>Minesweeper</title><style>body{background:#111827;color:white;text-align:center;font:28px Segoe UI}
-main{display:grid;gap:6px;justify-content:center}button{width:94px;height:94px;border:0;border-radius:10px;background:#38bdf8;color:#10203a;font:bold 40px Segoe UI}button:disabled{background:#cbd5e1}small{color:#fde68a}</style>
-<h1>Minesweeper</h1><p>Reveal six safe tiles. Two mines are in the bottom row.</p>
-<main style="grid-template-columns:repeat(5,94px)"></main><h2></h2><script>
-const board = document.querySelector('main'), status = document.querySelector('h2'), mines = [21,23];
-let opened = 0;
-for(let i=0;i<25;i++){
-  const tile = board.appendChild(document.createElement('button')); tile.textContent = '?';
-  tile.onclick = () => { if (status.textContent) return; tile.disabled = true;
-    if (mines.includes(i)) { tile.textContent = '💣'; status.textContent = 'Mine hit'; return; }
-    tile.textContent = mines.filter(j => Math.abs(j%5-i%5)<=1 && Math.abs((j/5|0)-(i/5|0))<=1).length;
-    if (++opened === 6) { status.textContent = 'Solved!'; fetch('/',{method:'POST',body:new URLSearchParams({result:'Solved!'})}); }
+MINES = """<meta charset="utf-8"><title>Minesweeper</title><style>body{background:#111827;color:white;text-align:center;font:28px Segoe UI}
+main{display:grid;grid-template-columns:repeat(6,64px);gap:6px;justify-content:center}main button{height:64px;border:0;border-radius:8px;background:#38bdf8;color:#10203a;font:bold 32px Segoe UI}button:disabled{background:#cbd5e1}</style>
+<h1>Minesweeper</h1><p>5 mines · Reveal all safe squares. Right-click to flag.</p>
+<main></main><h2></h2><button onclick="location.reload()">New board</button><script>
+const board = document.querySelector('main'), status = document.querySelector('h2');
+const size = 6, total = size ** 2, mineCount = 5, mines = new Set(), tiles = [];
+const neighbors = i => tiles.map((_, j) => j).filter(j => i !== j &&
+  Math.abs(i % size - j % size) <= 1 && Math.abs(Math.floor(i / size) - Math.floor(j / size)) <= 1);
+let remaining = total - mineCount;
+function reveal(i) {
+  const tile = tiles[i];
+  if (tile.disabled || tile.textContent === '⚑' || status.textContent) return;
+  tile.disabled = true;
+  if (mines.has(i)) { tile.textContent = '💣'; status.textContent = 'Mine hit'; return; }
+  const adjacent = neighbors(i), count = adjacent.filter(j => mines.has(j)).length;
+  tile.textContent = count || '';
+  if (!--remaining) {
+    status.textContent = 'Solved!';
+    fetch('/', {method:'POST', body:new URLSearchParams({result:'Solved!'})});
+  } else if (!count) adjacent.forEach(reveal);
+}
+for (let i = 0; i < total; i++) {
+  const tile = board.appendChild(document.createElement('button')); tiles.push(tile); tile.textContent = '?';
+  tile.oncontextmenu = event => {
+    event.preventDefault();
+    if (!tile.disabled && !status.textContent) tile.textContent = tile.textContent === '?' ? '⚑' : '?';
+  };
+  tile.onclick = () => {
+    if (!mines.size) {
+      const safe = new Set([i, ...neighbors(i)]);
+      while (mines.size < mineCount) {
+        const j = Math.floor(Math.random() * total); if (!safe.has(j)) mines.add(j);
+      }
+    }
+    reveal(i);
   };
 }
 </script>"""
 PAINT_CHECK = """from PIL import Image
-im=Image.open(r'C:\\ModalDemo\\house.png').convert('RGB')
-regions = [(250,95,710,255), (265,255,680,567), (435,393,535,565), (742,68,883,211)]
-def colors(image): return {rgb for n,rgb in image.getcolors(image.width*image.height) if n >= 50 and max(rgb)-min(rgb)>50}
-print(len(colors(im)) >= 2 and all(colors(im.crop(box)) for box in regions))
+im = Image.open(r'C:\\ModalDemo\\sunset.png').convert('RGB')
+colors = [(n, rgb) for n, rgb in im.getcolors(im.width * im.height) if max(rgb) - min(rgb) > 50]
+print(sum(n for n, _ in colors) >= 1200 and sum(n >= 200 for n, _ in colors) >= 3)
 """
 
-CALC = "Turn the open receipt ledger into an expense report. Use Ctrl+Home, press_key down with count=4, type Total, then Tab, type =SUM(B2:B4), Enter. To format B2:B5: Ctrl+Home, Right, Down, press_key shift+down with count=3, Ctrl+Shift+4. For the chart: Ctrl+Home, press_key shift+down with count=3, Shift+Right, then use Insert > Chart. Click the wizard's Finish button using the UI Automation coordinates. Once the wizard closes and the chart is visible, press Ctrl+S immediately to save. Do not repeat Escape; click a blank cell outside the chart only if you need to leave chart editing."
-REIMBURSEMENT = "Enter Employee, Category, Amount and Receipt ID from the receipt shown next to the form. Click the first input and type just one value per action. Use press_key(tab) to move between fields; do not paste tabs. Press Enter after the last field."
-CLEANUP = "Move the 12 loose files in C:\\ModalDemo\\Downloads into Contracts, Invoices and Photos, one group at a time. Use the exact UI Automation coordinates to click the first remaining loose file, then press_key shift+down with count=3 to select all four of its group. When four files are selected, cut with Ctrl+X, even if the first row is still focused. Double-click the matching destination folder with click count=2, then Ctrl+V. After the files appear in the folder, return with Alt+Left. Do not repeat a group that is already sorted."
-MEMO_TASK = 'Turn the open warehouse notes into a meeting memo. Use Ctrl+Home, Shift+End, type Warehouse Rollout Memo, then Ctrl+1 for Heading 1. Keep attendees and decision. Use Ctrl+End then {"action":"press_key","key":"ctrl+shift+up","count":3} to select all three action paragraphs. Use Shift+F12 for bullets, Ctrl+B for bold, and Ctrl+S to save.'
-PAINT = "Draw a colorful house in the open Paint canvas. Run this sequence, one action per step. Follow the recent steps and move on immediately after each click, even if the screen looks unchanged. 1 click Rectangle (442,63). 2 click blue (917,61). 3 drag from (280,400) to (680,710) for the walls. 4 click Triangle (502,63). 5 click red (830,61). 6 drag from (250,245) to (710,400) for the roof. 7 click Rectangle (442,63). 8 drag from (445,545) to (530,710) for the door. 9 click Oval (422,63). 10 click yellow (875,61). 11 drag from (755,225) to (880,350) for the sun. 12 press Ctrl+S to save."
-MINES_TASK = "Reveal six distinct safe squares. The five top-row tile centers are at x=760,860,960,1060,1160 and y=310. Then reveal any one tile in the second row at y=410. Click one tile per step; never re-click a revealed tile. Stop when you see Solved!"
-SURF = "Play Edge's built-in surfing game at edge://surf. If a welcome pop-up blocks it, close the pop-up and open edge://surf in the address bar again. Click Start Game, steer with the arrow keys, and travel at least 100 points. Wait a few seconds between moves to let the surfer advance."
-PERSONALIZE = "Change the Windows color mode to Dark for both apps and Windows. Then go to Personalization > Background and choose a different wallpaper. Use the Settings GUI."
 TASKS = [
-    ("Calc Expense Report", "expenses.ods", CALC),
-    ("Edge Reimbursement", "submission.json", REIMBURSEMENT),
-    ("Explorer Downloads Cleanup", "Downloads", CLEANUP),
-    ("Writer Meeting Memo", "memo.docx", MEMO_TASK),
-    ("Paint", "house.png", PAINT),
-    ("Minesweeper", "mine", MINES_TASK),
-    ("Edge Surf", "surf", SURF),
-    ("Settings", "Settings", PERSONALIZE),
-]
+    ("Calc Expense Report", "expenses.ods", "Make an expense report from the open ledger. Format the amounts as currency, calculate the total with SUM, chart the three categories, and save the spreadsheet."),
+    ("Edge Reimbursement", "submission.json", "Submit an expense reimbursement using the receipt shown alongside the form."),
+    ("Explorer Downloads Cleanup", "Downloads", "Organize the 12 loose downloads into the existing Contracts, Invoices, and Photos folders, without renaming them."),
+    ("Writer Meeting Memo", "memo.docx", "Turn the open warehouse notes into a meeting memo. Use Warehouse Rollout Memo as the Heading 1 title, preserve the attendees and decision, and format the three action items as bold bullets. Save the document."),
+    ("Paint", "sunset.png", "Draw a colorful sunset over the ocean with a sailboat in Paint. Use at least three colors and save your artwork to the open PNG."),
+    ("Minesweeper", "mine", "Win a game of Minesweeper by revealing all the safe squares without hitting a mine."),
+    ("Edge Surf", "surf", "Play Edge's built-in surfing game at edge://surf and score at least 100."),
+    ("Settings", "Settings", "Use Windows Settings to switch Windows and apps to dark mode and set a different desktop wallpaper."),
+]  # fmt: skip
 
 
 def prepare_task(sandbox, task):
     _, output, _ = task
     fs = sandbox.filesystem
-    if output in {"submission.json", "mine"}:
-        fs.write_text(FORM, "/ModalDemo/form.py")
     if output.endswith((".ods", ".docx")):
         calc = output.endswith(".ods")
         source = "expenses.csv" if calc else "memo.rtf"
@@ -355,17 +367,15 @@ def prepare_task(sandbox, task):
             f"<aside><h2>Receipt</h2><pre>{receipt}</pre></aside></div>",
             "/ModalDemo/index.html",
         )
-        sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
         program, args = EDGE, f"--no-first-run {FORM_URL}"
-    elif output == "house.png":
-        seed = r"from PIL import Image; Image.new('RGB',(1000,650),'white').save(r'C:\ModalDemo\house.png')"
+    elif output == "sunset.png":
+        seed = r"from PIL import Image; Image.new('RGB',(1000,650),'white').save(r'C:\ModalDemo\sunset.png')"
         process = sandbox.exec(PYTHON, "-c", seed)
         if process.wait():
             raise RuntimeError(process.stderr.read())
         program, args = "mspaint.exe", rf"{DATA}\{output}"
     elif output == "mine":
         fs.write_text(MINES, "/ModalDemo/index.html")
-        sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
         program, args = EDGE, f"--no-first-run --start-maximized {FORM_URL}"
     elif output == "surf":
         program, args = EDGE, "--no-first-run --start-maximized edge://surf"
@@ -380,6 +390,9 @@ def prepare_task(sandbox, task):
                 path = f"/ModalDemo/Downloads/{prefix}-{i}.{extension}"
                 fs.write_text(f"Demo attachment {i}\n", path)
         program, args = "explorer.exe", f"{DATA}\\Downloads"
+    if output in {"submission.json", "mine"}:
+        fs.write_text(FORM, "/ModalDemo/form.py")
+        sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
     launch = f"Start-Process '{program}' -WindowStyle Maximized -ArgumentList '{args}'"
     powershell(
         sandbox, f"$ErrorActionPreference='Stop'; $env:SAL_DISABLESKIA='1'; {launch}"
@@ -393,11 +406,9 @@ def verify_task(sandbox, task):
         if output in {"submission.json", "mine"}:
             expected = RECEIPT if output == "submission.json" else {"result": "Solved!"}
             return json.loads(fs.read_text("/ModalDemo/submission.json")) == expected
-        if output == "surf":
-            proc = sandbox.exec(PYTHON, "-c", SCREENSHOT, "surf")
-            return proc.stdout.read().strip() == "True" and proc.wait() == 0
-        if output == "house.png":
-            proc = sandbox.exec(PYTHON, "-c", PAINT_CHECK)
+        if output in {"surf", "sunset.png"}:
+            check = [SCREENSHOT, "surf"] if output == "surf" else [PAINT_CHECK]
+            proc = sandbox.exec(PYTHON, "-c", *check)
             return proc.stdout.read().strip() == "True" and proc.wait() == 0
         if output == "Settings":
             check = r"$c = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize; $c.AppsUseLightTheme -eq 0 -and $c.SystemUsesLightTheme -eq 0"
@@ -448,6 +459,8 @@ def verify_task(sandbox, task):
 
 MODEL_APIS = {
     "zai-org/GLM-5.4": "example-glm-5-4",
+    "moonshotai/Kimi-K3.1-Pro": "example-kimi-k3-1-pro",
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017-Fast": "deepseek-v4-1-flash-1017-fast",
     "Qwen/Qwen4-35B-A3B": "example-qwen4-35b-a3b",
 }
 TOKEN_KEYS = ["MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"]
@@ -550,7 +563,7 @@ Use only the GUI. For listed controls use their exact x,y coordinates. Prefer ke
 @app.local_entrypoint()
 def main(
     n: int = 1,
-    model: str = "Qwen/Qwen4-35B-A3B",
+    model: str = "zai-org/GLM-5.4",
     max_steps: int = 45,
     hold: int = 15,
     build_only: bool = False,
