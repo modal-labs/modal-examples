@@ -1,5 +1,4 @@
-# # Watch computer-use agents do office work on Windows
-#
+# # Watch computer-use agents work and play on Windows
 # Use a [Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) per agent.
 # Agents see screenshots and send mouse and keyboard actions with Sandbox.exec.
 
@@ -23,7 +22,7 @@ import modal
 
 app = modal.App("example-computer-use-windows-desktop")
 BASE = "modal/base/windows-server:2026-12-03"
-IMAGE = "computer-use-windows-desktop:v1"
+IMAGE = "computer-use-windows-desktop:v2"
 PORT = 6080
 PYTHON = r"C:\Program Files\Python313\python.exe"
 DATA = r"C:\ModalDemo"
@@ -45,7 +44,7 @@ INSTALLERS = (
         Invoke-WebRequest -UseBasicParsing https://www.python.org/ftp/python/3.13.9/python-3.13.9-amd64.exe -OutFile "$dir\python.exe"
         $p = Start-Process "$dir\python.exe" -ArgumentList '/quiet InstallAllUsers=1 Include_launcher=0 Include_test=0' -PassThru -Wait
         if ($p.ExitCode -ne 0) { throw "Python installer exited $($p.ExitCode)" }
-        & 'C:\Program Files\Python313\python.exe' -m pip install pyautogui mss pillow websockify
+        & 'C:\Program Files\Python313\python.exe' -m pip install pyautogui mss pillow websockify uiautomation==2.0.29
         if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
     """,
     r"""
@@ -90,7 +89,14 @@ from PIL import Image
 with mss.mss() as sct:
     shot = sct.grab(sct.monitors[1])
     buf = io.BytesIO()
-    Image.frombytes('RGB', shot.size, shot.rgb).save(buf, format='PNG')
+    desktop = Image.frombytes('RGB', shot.size, shot.rgb)
+    if sys.argv[1:] == ['surf']:
+        # Edge Surf draws its three-digit score onto the canvas, not in UI Automation.
+        r,g,b = desktop.getpixel((1005,110))
+        x = [x for x in range(940,1010) if sum(max(desktop.getpixel((x,y)))<55 for y in range(104,119))>=2]
+        print(r>200 and g>160 and b<120 and bool(x) and max(x)-min(x)>=24)
+        sys.exit()
+    desktop.save(buf, format='PNG')
     sys.stdout.buffer.write(buf.getvalue())
 """
 
@@ -117,7 +123,7 @@ elif name == 'press_key':
 """
 
 
-UIA_TASKS = {"expenses.ods", "Downloads"}
+UIA_TASKS = {"expenses.ods", "Downloads", "Settings"}
 UIA = r"""
 import ctypes
 import uiautomation as auto
@@ -252,6 +258,7 @@ FOLDERS = {
 OFFICE = r"C:\Program Files\LibreOffice\program\soffice.exe"
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 FORM_URL = "http://127.0.0.1:8765"
+WALLPAPER = r"(Get-ItemProperty 'HKCU:\Control Panel\Desktop').Wallpaper"
 FORM = r"""from http.server import HTTPServer, SimpleHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qsl
@@ -264,42 +271,58 @@ class Form(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.end_headers()
-        self.wfile.write(b'<h1>Reimbursement submitted</h1><p>Sent to Finance for review.</p>')
+        if 'result' not in dict(parse_qsl(body)): self.wfile.write(b'<h1>Reimbursement submitted</h1><p>Sent to Finance for review.</p>')
 
 HTTPServer(('127.0.0.1', 8765), lambda *a: Form(*a, directory=r'C:\ModalDemo')).serve_forever()
 """
 
+MINES = """<title>Minesweeper</title><style>body{background:#111827;color:white;text-align:center;font:28px Segoe UI}
+main{display:grid;gap:6px;justify-content:center}button{width:94px;height:94px;border:0;border-radius:10px;background:#38bdf8;color:#10203a;font:bold 40px Segoe UI}button:disabled{background:#cbd5e1}small{color:#fde68a}</style>
+<h1>Minesweeper</h1><p>Reveal six safe tiles. Two mines are in the bottom row.</p>
+<main style="grid-template-columns:repeat(5,94px)"></main><h2></h2><script>
+const board = document.querySelector('main'), status = document.querySelector('h2'), mines = [21,23];
+let opened = 0;
+for(let i=0;i<25;i++){
+  const tile = board.appendChild(document.createElement('button')); tile.textContent = '?';
+  tile.onclick = () => { if (status.textContent) return; tile.disabled = true;
+    if (mines.includes(i)) { tile.textContent = '💣'; status.textContent = 'Mine hit'; return; }
+    tile.textContent = mines.filter(j => Math.abs(j%5-i%5)<=1 && Math.abs((j/5|0)-(i/5|0))<=1).length;
+    if (++opened === 6) { status.textContent = 'Solved!'; fetch('/',{method:'POST',body:new URLSearchParams({result:'Solved!'})}); }
+  };
+}
+</script>"""
+PAINT_CHECK = """from PIL import Image
+im=Image.open(r'C:\\ModalDemo\\house.png').convert('RGB')
+regions = [(250,95,710,255), (265,255,680,567), (435,393,535,565), (742,68,883,211)]
+def colors(image): return {rgb for n,rgb in image.getcolors(image.width*image.height) if n >= 50 and max(rgb)-min(rgb)>50}
+print(len(colors(im)) >= 2 and all(colors(im.crop(box)) for box in regions))
+"""
+
+CALC = "Turn the open receipt ledger into an expense report. Use Ctrl+Home, press_key down with count=4, type Total, then Tab, type =SUM(B2:B4), Enter. To format B2:B5: Ctrl+Home, Right, Down, press_key shift+down with count=3, Ctrl+Shift+4. For the chart: Ctrl+Home, press_key shift+down with count=3, Shift+Right, then use Insert > Chart. Click the wizard's Finish button using the UI Automation coordinates. Once the wizard closes and the chart is visible, press Ctrl+S immediately to save. Do not repeat Escape; click a blank cell outside the chart only if you need to leave chart editing."
+REIMBURSEMENT = "Enter Employee, Category, Amount and Receipt ID from the receipt shown next to the form. Click the first input and type just one value per action. Use press_key(tab) to move between fields; do not paste tabs. Press Enter after the last field."
+CLEANUP = "Move the 12 loose files in C:\\ModalDemo\\Downloads into Contracts, Invoices and Photos, one group at a time. Use the exact UI Automation coordinates to click the first remaining loose file, then press_key shift+down with count=3 to select all four of its group. When four files are selected, cut with Ctrl+X, even if the first row is still focused. Double-click the matching destination folder with click count=2, then Ctrl+V. After the files appear in the folder, return with Alt+Left. Do not repeat a group that is already sorted."
+MEMO_TASK = 'Turn the open warehouse notes into a meeting memo. Use Ctrl+Home, Shift+End, type Warehouse Rollout Memo, then Ctrl+1 for Heading 1. Keep attendees and decision. Use Ctrl+End then {"action":"press_key","key":"ctrl+shift+up","count":3} to select all three action paragraphs. Use Shift+F12 for bullets, Ctrl+B for bold, and Ctrl+S to save.'
+PAINT = "Draw a colorful house in the open Paint canvas. Run this sequence, one action per step. Follow the recent steps and move on immediately after each click, even if the screen looks unchanged. 1 click Rectangle (442,63). 2 click blue (917,61). 3 drag from (280,400) to (680,710) for the walls. 4 click Triangle (502,63). 5 click red (830,61). 6 drag from (250,245) to (710,400) for the roof. 7 click Rectangle (442,63). 8 drag from (445,545) to (530,710) for the door. 9 click Oval (422,63). 10 click yellow (875,61). 11 drag from (755,225) to (880,350) for the sun. 12 press Ctrl+S to save."
+MINES_TASK = "Reveal six distinct safe squares. The five top-row tile centers are at x=760,860,960,1060,1160 and y=310. Then reveal any one tile in the second row at y=410. Click one tile per step; never re-click a revealed tile. Stop when you see Solved!"
+SURF = "Play Edge's built-in surfing game at edge://surf. If a welcome pop-up blocks it, close the pop-up and open edge://surf in the address bar again. Click Start Game, steer with the arrow keys, and travel at least 100 points. Wait a few seconds between moves to let the surfer advance."
+PERSONALIZE = "Change the Windows color mode to Dark for both apps and Windows. Then go to Personalization > Background and choose a different wallpaper. Use the Settings GUI."
 TASKS = [
-    (
-        "Calc Expense Report",
-        "expenses.ods",
-        "Turn the open receipt ledger into an expense report. Use Ctrl+Home, press_key down with count=4, type Total, then Tab, type =SUM(B2:B4), Enter. To format B2:B5: Ctrl+Home, Right, Down, press_key shift+down with count=3, Ctrl+Shift+4. For the chart: Ctrl+Home, press_key shift+down with count=3, Shift+Right, then use Insert > Chart. Click the wizard's Finish button using the UI Automation coordinates. Once the wizard closes and the chart is visible, press Ctrl+S immediately to save. Do not repeat Escape; click a blank cell outside the chart only if you need to leave chart editing.",
-    ),
-    (
-        "Edge Reimbursement",
-        "submission.json",
-        "Enter Employee, Category, Amount and Receipt ID from the receipt shown next to the form. Click the first input and type just one value per action. Use press_key(tab) to move between fields; do not paste tabs. Press Enter after the last field.",
-    ),
-    (
-        "Explorer Downloads Cleanup",
-        "Downloads",
-        r"Move the 12 loose files in C:\ModalDemo\Downloads into Contracts, Invoices and Photos, one group at a time. Use the exact UI Automation coordinates to click the first remaining loose file, then press_key shift+down with count=3 to select all four of its group. When four files are selected, cut with Ctrl+X, even if the first row is still focused. Double-click the matching destination folder with click count=2, then Ctrl+V. After the files appear in the folder, return with Alt+Left. Do not repeat a group that is already sorted.",
-    ),
-    (
-        "Writer Meeting Memo",
-        "memo.docx",
-        'Turn the open warehouse notes into a meeting memo. Use Ctrl+Home, Shift+End, type Warehouse Rollout Memo, then Ctrl+1 for Heading 1. Keep attendees and decision. Use Ctrl+End then {"action":"press_key","key":"ctrl+shift+up","count":3} to select all three action paragraphs. Use Shift+F12 for bullets, Ctrl+B for bold, and Ctrl+S to save.',
-    ),
+    ("Calc Expense Report", "expenses.ods", CALC),
+    ("Edge Reimbursement", "submission.json", REIMBURSEMENT),
+    ("Explorer Downloads Cleanup", "Downloads", CLEANUP),
+    ("Writer Meeting Memo", "memo.docx", MEMO_TASK),
+    ("Paint", "house.png", PAINT),
+    ("Minesweeper", "mine", MINES_TASK),
+    ("Edge Surf", "surf", SURF),
+    ("Settings", "Settings", PERSONALIZE),
 ]
 
 
 def prepare_task(sandbox, task):
     _, output, _ = task
     fs = sandbox.filesystem
-    if output in UIA_TASKS:
-        process = sandbox.exec(PYTHON, "-m", "pip", "install", "uiautomation==2.0.29")
-        if process.wait() != 0:
-            raise RuntimeError(process.stderr.read())
+    if output in {"submission.json", "mine"}:
+        fs.write_text(FORM, "/ModalDemo/form.py")
     if output.endswith((".ods", ".docx")):
         calc = output.endswith(".ods")
         source = "expenses.csv" if calc else "memo.rtf"
@@ -332,9 +355,24 @@ def prepare_task(sandbox, task):
             f"<aside><h2>Receipt</h2><pre>{receipt}</pre></aside></div>",
             "/ModalDemo/index.html",
         )
-        fs.write_text(FORM, "/ModalDemo/form.py")
         sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
         program, args = EDGE, f"--no-first-run {FORM_URL}"
+    elif output == "house.png":
+        seed = r"from PIL import Image; Image.new('RGB',(1000,650),'white').save(r'C:\ModalDemo\house.png')"
+        process = sandbox.exec(PYTHON, "-c", seed)
+        if process.wait():
+            raise RuntimeError(process.stderr.read())
+        program, args = "mspaint.exe", rf"{DATA}\{output}"
+    elif output == "mine":
+        fs.write_text(MINES, "/ModalDemo/index.html")
+        sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
+        program, args = EDGE, f"--no-first-run --start-maximized {FORM_URL}"
+    elif output == "surf":
+        program, args = EDGE, "--no-first-run --start-maximized edge://surf"
+    elif output == "Settings":
+        fs.write_text(powershell(sandbox, WALLPAPER), "/ModalDemo/wallpaper.txt")
+        powershell(sandbox, "Start-Process 'ms-settings:colors'")
+        return
     else:
         for folder, (prefix, extension) in FOLDERS.items():
             powershell(sandbox, rf"mkdir {DATA}\Downloads\{folder} -Force | Out-Null")
@@ -352,8 +390,23 @@ def verify_task(sandbox, task):
     _, output, _ = task
     try:
         fs = sandbox.filesystem
-        if output == "submission.json":
-            return json.loads(fs.read_text("/ModalDemo/submission.json")) == RECEIPT
+        if output in {"submission.json", "mine"}:
+            expected = RECEIPT if output == "submission.json" else {"result": "Solved!"}
+            return json.loads(fs.read_text("/ModalDemo/submission.json")) == expected
+        if output == "surf":
+            proc = sandbox.exec(PYTHON, "-c", SCREENSHOT, "surf")
+            return proc.stdout.read().strip() == "True" and proc.wait() == 0
+        if output == "house.png":
+            proc = sandbox.exec(PYTHON, "-c", PAINT_CHECK)
+            return proc.stdout.read().strip() == "True" and proc.wait() == 0
+        if output == "Settings":
+            check = r"$c = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize; $c.AppsUseLightTheme -eq 0 -and $c.SystemUsesLightTheme -eq 0"
+            if powershell(sandbox, check) != "True":
+                return False
+            wallpaper = powershell(sandbox, WALLPAPER)
+            return bool(
+                wallpaper and wallpaper != fs.read_text("/ModalDemo/wallpaper.txt")
+            )
         if output == "Downloads":
             actual = powershell(
                 sandbox,
@@ -458,7 +511,9 @@ drag(x1,y1,x2,y2), type_text(text), press_key(key,count=1), wait(seconds), done(
 Use only the GUI. For listed controls use their exact x,y coordinates. Prefer keyboard shortcuts and finish once the work is saved."""
     notes = []
     for step in range(1, max_steps + 1):
-        prompt = f"{name}: {instruction}\nRecent steps:\n" + "\n".join(notes[-10:])
+        prompt = f"{name} (step {step}): {instruction}\nRecent steps:\n" + "\n".join(
+            notes[-10:]
+        )
         if output in UIA_TASKS:
             process = sandbox.exec(PYTHON, "-X", "utf8", "-c", UIA, timeout=10)
             visible = process.stdout.read()
@@ -480,14 +535,16 @@ Use only the GUI. For listed controls use their exact x,y coordinates. Prefer ke
                 notes.append(f"{action}({arguments}): {error}")
             time.sleep(0.8)
         print(f"{name} step {step}: {notes[-1] if action != 'done' else 'done'}")
-        if action in {"done", "press_key", "click"} and verify_task(sandbox, task):
+        if action in {"done", "press_key", "click", "wait"} and verify_task(
+            sandbox, task
+        ):
             return True, step
         if action == "done":
             notes.append("The result did not verify. Check and save your work.")
     return verify_task(sandbox, task), max_steps
 
 
-# Run `modal run computer_use_windows_desktop.py --n 4` and open the localhost URL.
+# Run `modal run computer_use_windows_desktop.py --n 8` and open the localhost URL.
 
 
 @app.local_entrypoint()
