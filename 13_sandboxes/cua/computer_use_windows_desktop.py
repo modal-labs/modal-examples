@@ -3,6 +3,7 @@
 # Agents see screenshots and send mouse and keyboard actions with Sandbox.exec.
 
 import base64
+import hashlib
 import io
 import json
 import os
@@ -22,10 +23,12 @@ import modal
 
 app = modal.App("example-computer-use-windows-desktop")
 BASE = "modal/base/windows-server:2026-12-03"
-IMAGE = "computer-use-windows-desktop:v2"
+IMAGE = "computer-use-windows-desktop:v3"
 PORT = 6080
 PYTHON = r"C:\Program Files\Python313\python.exe"
 DATA = r"C:\ModalDemo"
+MINES_RELEASE = "https://www.chiark.greenend.org.uk/~sgtatham/puzzles"
+MINES_SHA256 = "e536ac8b81d04133429662f088fc74363919088ccc6a962a783c366fff258ce5"
 
 
 def powershell(sandbox, script, timeout=60):
@@ -67,11 +70,22 @@ INSTALLERS = (
 
 
 def build_image():
+    # Simon Tatham's Puzzles (MIT), Mines version 20261129.8291b01.
+    with urllib.request.urlopen(f"{MINES_RELEASE}/mines.exe", timeout=30) as response:
+        mines = response.read()
+    if hashlib.sha256(mines).hexdigest() != MINES_SHA256:
+        raise RuntimeError("Unexpected Mines executable checksum")
+    with urllib.request.urlopen(
+        f"{MINES_RELEASE}/doc/licence.html", timeout=30
+    ) as response:
+        licence = response.read()
     base = modal.Image.from_name(BASE)
     builder = modal.Sandbox.create(app=app, image=base, memory=8192, timeout=1200)
     try:
         setup = f"$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $dir='{DATA}'"
         powershell(builder, f"{setup}; mkdir $dir -Force | Out-Null")
+        builder.filesystem.write_bytes(mines, "/ModalDemo/mines.exe")
+        builder.filesystem.write_bytes(licence, "/ModalDemo/mines-LICENSE.html")
         for script in INSTALLERS:
             powershell(builder, f"{setup}; {script}", timeout=480)
         powershell(builder, rf"Remove-Item {DATA}\*.msi,{DATA}\python.exe -Force")
@@ -271,49 +285,33 @@ class Form(SimpleHTTPRequestHandler):
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.end_headers()
-        if 'result' not in dict(parse_qsl(body)): self.wfile.write(b'<h1>Reimbursement submitted</h1><p>Sent to Finance for review.</p>')
+        self.wfile.write(b'<h1>Reimbursement submitted</h1><p>Sent to Finance for review.</p>')
 
 HTTPServer(('127.0.0.1', 8765), lambda *a: Form(*a, directory=r'C:\ModalDemo')).serve_forever()
 """
 
-MINES = """<meta charset="utf-8"><title>Minesweeper</title><style>body{background:#111827;color:white;text-align:center;font:28px Segoe UI}
-main{display:grid;grid-template-columns:repeat(6,64px);gap:6px;justify-content:center}main button{height:64px;border:0;border-radius:8px;background:#38bdf8;color:#10203a;font:bold 32px Segoe UI}button:disabled{background:#cbd5e1}</style>
-<h1>Minesweeper</h1><p>5 mines · Reveal all safe squares. Right-click to flag.</p>
-<main></main><h2></h2><button onclick="location.reload()">New board</button><script>
-const board = document.querySelector('main'), status = document.querySelector('h2');
-const size = 6, total = size ** 2, mineCount = 5, mines = new Set(), tiles = [];
-const neighbors = i => tiles.map((_, j) => j).filter(j => i !== j &&
-  Math.abs(i % size - j % size) <= 1 && Math.abs(Math.floor(i / size) - Math.floor(j / size)) <= 1);
-let remaining = total - mineCount;
-function reveal(i) {
-  const tile = tiles[i];
-  if (tile.disabled || tile.textContent === '⚑' || status.textContent) return;
-  tile.disabled = true;
-  if (mines.has(i)) { tile.textContent = '💣'; status.textContent = 'Mine hit'; return; }
-  const adjacent = neighbors(i), count = adjacent.filter(j => mines.has(j)).length;
-  tile.textContent = count || '';
-  if (!--remaining) {
-    status.textContent = 'Solved!';
-    fetch('/', {method:'POST', body:new URLSearchParams({result:'Solved!'})});
-  } else if (!count) adjacent.forEach(reveal);
-}
-for (let i = 0; i < total; i++) {
-  const tile = board.appendChild(document.createElement('button')); tiles.push(tile); tile.textContent = '?';
-  tile.oncontextmenu = event => {
-    event.preventDefault();
-    if (!tile.disabled && !status.textContent) tile.textContent = tile.textContent === '?' ? '⚑' : '?';
-  };
-  tile.onclick = () => {
-    if (!mines.size) {
-      const safe = new Set([i, ...neighbors(i)]);
-      while (mines.size < mineCount) {
-        const j = Math.floor(Math.random() * total); if (!safe.has(j)) mines.add(j);
-      }
-    }
-    reveal(i);
-  };
-}
-</script>"""
+MINES_WINDOW = r"""import sys
+from ctypes import WinDLL, create_unicode_buffer
+from ctypes.wintypes import HWND, LPCWSTR
+user32 = WinDLL('user32')
+user32.FindWindowExW.argtypes = HWND, HWND, LPCWSTR, LPCWSTR
+user32.FindWindowExW.restype = HWND
+window = user32.FindWindowExW(None, None, None, 'Mines')
+status = user32.FindWindowExW(window, None, 'msctls_statusbar32', None) if window else None
+message = create_unicode_buffer(128)
+if status:
+    user32.SendMessageW(HWND(status), 0x000D, len(message), message)  # WM_GETTEXT
+if sys.argv[1] == 'resize':
+    import pyautogui as gui
+    window, = gui.getWindowsWithTitle('Mines')
+    w, h = gui.size()
+    window.moveTo(w // 3, h // 7)
+    gui.moveTo(window.right - 4, window.bottom - 4)
+    gui.dragTo(2 * w // 3, 4 * h // 5, duration=0.5)
+    user32.SendMessageW(HWND(status), 0x0005, 0, 0)  # WM_SIZE
+else:
+    print(message.value.rpartition('] ')[2] == 'COMPLETED!')
+"""
 PAINT_CHECK = """from PIL import Image
 im = Image.open(r'C:\\ModalDemo\\sunset.png').convert('RGB')
 colors = [(n, rgb) for n, rgb in im.getcolors(im.width * im.height) if max(rgb) - min(rgb) > 50]
@@ -375,8 +373,14 @@ def prepare_task(sandbox, task):
             raise RuntimeError(process.stderr.read())
         program, args = "mspaint.exe", rf"{DATA}\{output}"
     elif output == "mine":
-        fs.write_text(MINES, "/ModalDemo/index.html")
-        program, args = EDGE, f"--no-first-run --start-maximized {FORM_URL}"
+        powershell(
+            sandbox,
+            rf"$p = Start-Process '{DATA}\mines.exe' -ArgumentList 6x6n5 -PassThru; if (!$p.WaitForInputIdle(5000)) {{ throw 'Mines did not open' }}",
+        )
+        process = sandbox.exec(PYTHON, "-c", MINES_WINDOW, "resize", timeout=15)
+        if process.wait():
+            raise RuntimeError(process.stderr.read())
+        return
     elif output == "surf":
         program, args = EDGE, "--no-first-run --start-maximized edge://surf"
     elif output == "Settings":
@@ -390,7 +394,7 @@ def prepare_task(sandbox, task):
                 path = f"/ModalDemo/Downloads/{prefix}-{i}.{extension}"
                 fs.write_text(f"Demo attachment {i}\n", path)
         program, args = "explorer.exe", f"{DATA}\\Downloads"
-    if output in {"submission.json", "mine"}:
+    if output == "submission.json":
         fs.write_text(FORM, "/ModalDemo/form.py")
         sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
     launch = f"Start-Process '{program}' -WindowStyle Maximized -ArgumentList '{args}'"
@@ -403,12 +407,11 @@ def verify_task(sandbox, task):
     _, output, _ = task
     try:
         fs = sandbox.filesystem
-        if output in {"submission.json", "mine"}:
-            expected = RECEIPT if output == "submission.json" else {"result": "Solved!"}
-            return json.loads(fs.read_text("/ModalDemo/submission.json")) == expected
-        if output in {"surf", "sunset.png"}:
-            check = [SCREENSHOT, "surf"] if output == "surf" else [PAINT_CHECK]
-            proc = sandbox.exec(PYTHON, "-c", *check)
+        if output == "submission.json":
+            return json.loads(fs.read_text("/ModalDemo/submission.json")) == RECEIPT
+        checks = {"surf": SCREENSHOT, "sunset.png": PAINT_CHECK, "mine": MINES_WINDOW}
+        if output in checks:
+            proc = sandbox.exec(PYTHON, "-c", checks[output], output, timeout=15)
             return proc.stdout.read().strip() == "True" and proc.wait() == 0
         if output == "Settings":
             check = r"$c = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize; $c.AppsUseLightTheme -eq 0 -and $c.SystemUsesLightTheme -eq 0"
