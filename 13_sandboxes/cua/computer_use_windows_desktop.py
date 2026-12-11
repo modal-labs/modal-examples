@@ -139,7 +139,8 @@ elif name == 'type_text':
     gui.write(args['text'], interval=0.025)
 elif name == 'press_key':
     aliases = {'return': 'enter', 'escape': 'esc', 'windows': 'win'}
-    gui.hotkey(*(aliases.get(key, key) for key in args['key'].lower().split('+')))
+    for _ in range(args.get('count', 1)):
+        gui.hotkey(*(aliases.get(key, key) for key in args['key'].lower().split('+')))
 """
 
 
@@ -155,6 +156,8 @@ def act(sandbox, action, arguments):
     if action == "wait":
         time.sleep(min(float(arguments.get("seconds", 2)), 10))
         return
+    if action == "double_click":
+        action, arguments = "click", {**arguments, "count": 2}
     if action not in {"click", "move", "scroll", "drag", "type_text", "press_key"}:
         raise ValueError(f"Unknown action: {action!r}")
     process = sandbox.exec(
@@ -282,10 +285,22 @@ def serve_grid(tiles):
 
 # ## Give each agent a Windows task
 #
-# LibreOffice installs without a Microsoft account. Open and verify files
-# independently of the model's final answer.
+# LibreOffice installs without a Microsoft account. Give each Sandbox a fresh
+# LibreOffice profile without first-run prompts and open a native ODF file
+# before the agent starts. Verify the saved files independently of the model.
 
 OFFICE = r"C:\Program Files\LibreOffice\program"
+OFFICE_PROFILE = """<?xml version="1.0" encoding="UTF-8"?>
+<oor:items xmlns:oor="http://openoffice.org/2001/registry">
+  <item oor:path="/org.openoffice.Office.Common/Misc">
+    <prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop>
+    <prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop>
+  </item>
+  <item oor:path="/org.openoffice.Office.Impress/Misc/NewDoc">
+    <prop oor:name="AutoPilot" oor:op="fuse"><value>false</value></prop>
+  </item>
+</oor:items>
+"""
 ODF = {
     "ods": (
         "spreadsheet",
@@ -331,57 +346,60 @@ def odf_document(extension):
 TASKS = [
     (
         "Notepad",
-        r"notepad.exe C:\ModalDemo\note.txt",
+        ("notepad.exe", r"C:\ModalDemo\note.txt"),
         "Type 'Hello from Notepad' into the open document and press Ctrl+S.",
         "note.txt",
         "Hello from Notepad",
     ),
     (
         "Paint",
-        r"mspaint.exe C:\ModalDemo\paint.png",
+        ("mspaint.exe", r"C:\ModalDemo\paint.png"),
         "Choose a blue color, drag on the open white canvas to draw a thick blue line or rectangle, then press Ctrl+S.",
         "paint.png",
         "",
     ),
     (
         "File Explorer",
-        "explorer.exe C:\\ModalDemo",
-        "The File Explorer folder is open. Click input.txt in the main file list, not the sidebar. Press F2, type windows-demo, then press Enter. Windows selects just the stem when renaming.",
+        ("explorer.exe", r"C:\ModalDemo"),
+        "Rename the only file, input, to windows-demo. Press Ctrl+A to select the file, F2 to rename it, type windows-demo, then press Enter. Leave the hidden .txt extension as-is.",
         "windows-demo.txt",
         "Windows Sandbox",
     ),
     (
         "Edge",
-        r""" "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --no-first-run file:///C:/ModalDemo/input.html """,
+        (
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            "--no-first-run file:///C:/ModalDemo/input.html",
+        ),
         r"Press Ctrl+S in Edge. In the Save As dialog press Alt+N to focus the filename, Ctrl+A, type C:\ModalDemo\edge.html, then press Enter.",
         "edge.html",
         "Windows Sandbox",
     ),
     (
         "Calculator",
-        "calc.exe",
+        ("calc.exe", ""),
         "With Calculator focused, type 123*45= using the keyboard, then press Ctrl+C to copy the result.",
         "",
         "5535",
     ),
     (
         "Calc",
-        f'"{OFFICE}\\scalc.exe" --nologo --norestore {DATA}\\sheet.ods',
+        (f"{OFFICE}\\soffice.exe", "--calc"),
         "In the open spreadsheet, press Ctrl+Home, Down twice, type =SUM(A1:A2), press Enter, then Ctrl+S. A1 and A2 already contain 10 and 20.",
         "sheet.ods",
         "SUM",
     ),
     (
         "Writer",
-        f'"{OFFICE}\\swriter.exe" --nologo --norestore {DATA}\\report.odt',
+        (f"{OFFICE}\\soffice.exe", "--writer"),
         "Type 'Windows Sandbox report' into the open document and press Ctrl+S.",
         "report.odt",
         "Windows Sandbox report",
     ),
     (
         "Impress",
-        f'"{OFFICE}\\simpress.exe" --nologo --norestore {DATA}\\slide.odp',
-        "Edit the text box on the existing slide to say 'Windows on Modal', and press Ctrl+S.",
+        (f"{OFFICE}\\soffice.exe", "--impress"),
+        "Double-click inside the text box that says 'Draft title', press Ctrl+A while editing its text, type 'Windows on Modal', then press Ctrl+S.",
         "slide.odp",
         "Windows on Modal",
     ),
@@ -389,12 +407,26 @@ TASKS = [
 
 
 def prepare_task(sandbox, task):
-    name, command, instruction, filename, _ = task
+    name, (program, arguments), _, filename, _ = task
     extension = filename.rsplit(".", 1)[-1]
+    environment = ""
     if extension in ODF:
+        powershell(
+            sandbox,
+            r"New-Item -Force -ItemType Directory C:\ModalDemo\profile\user | Out-Null",
+        )
+        sandbox.filesystem.write_text(
+            OFFICE_PROFILE, "/ModalDemo/profile/user/registrymodifications.xcu"
+        )
         sandbox.filesystem.write_bytes(
             odf_document(extension), f"/ModalDemo/{filename}"
         )
+        arguments = (
+            "-env:UserInstallation=file:///C:/ModalDemo/profile --nologo --norestore "
+            f"{arguments} {DATA}\\{filename}"
+        )
+        # Use software rendering on the Windows Sandbox's virtual display.
+        environment = "$env:SAL_DISABLESKIA = '1'; "
     elif name == "Notepad":
         sandbox.filesystem.write_text("", "/ModalDemo/note.txt")
     elif name == "File Explorer":
@@ -414,12 +446,13 @@ def prepare_task(sandbox, task):
         )
         if process.wait() != 0:
             raise RuntimeError(process.stderr.read())
+    argument_list = f" -ArgumentList '{arguments}'" if arguments else ""
     powershell(
         sandbox,
         "$ErrorActionPreference = 'Stop'; "
-        f"Start-Process cmd.exe -WindowStyle Hidden -ArgumentList '/c start \"\" /max {command}'",
+        f"{environment}"
+        f"Start-Process -FilePath '{program}' -WindowStyle Maximized{argument_list}",
     )
-    return f"{name}: {instruction} Dismiss a first-run prompt if one appears. Use the graphical app, not a shell."
 
 
 def verify_task(sandbox, task):
@@ -523,8 +556,10 @@ def ask_model(url, system, prompt, png):
 
 
 @app.function(secrets=[token_secret], timeout=900)
-def run_agent(sandbox_id: str, task: str, max_steps: int) -> str:
+def run_agent(sandbox_id: str, task_index: int, max_steps: int) -> bool:
     sandbox = modal.Sandbox.from_id(sandbox_id)
+    task = TASKS[task_index]
+    name, _, instruction, _, _ = task
     endpoint = modal.Server.from_name(f"ep-{ENDPOINT}", "Server")
     for _ in range(60):
         try:
@@ -537,7 +572,7 @@ def run_agent(sandbox_id: str, task: str, max_steps: int) -> str:
         raise TimeoutError("The Model API did not start.")
 
     notes = []
-    for _ in range(max_steps):
+    for step in range(1, max_steps + 1):
         png = screenshot(sandbox)
         width, height = struct.unpack(">II", png[16:24])
         system = f"""Operate a Windows desktop using a {width}x{height} screenshot.
@@ -545,24 +580,35 @@ Use coordinates in screenshot pixels, from the top left. Reply with a single
 JSON object, with "action", any arguments, and optionally a short "thought".
 For example, {{"action": "click", "x": 500, "y": 300}}.
 Available actions (arguments in parentheses):
-click(x, y, button="left", count=1), move(x, y), scroll(x, y, direction, notches=3),
-drag(x1, y1, x2, y2), type_text(text), press_key(key), wait(seconds), done(answer).
+click(x, y, button="left", count=1), double_click(x, y), move(x, y),
+scroll(x, y, direction, notches=3), drag(x1, y1, x2, y2), type_text(text),
+press_key(key, count=1), wait(seconds), done().
 Use hotkeys like ctrl+s or enter. Use the GUI, never a shell. Prefer keyboard
 shortcuts and use full paths in dialogs. Finish only after the task is complete."""
         arguments = ask_model(
-            url, system, task + "\nRecent actions:\n" + "\n".join(notes[-10:]), png
+            url,
+            system,
+            f"{name}: {instruction}\nRecent actions:\n" + "\n".join(notes[-10:]),
+            png,
         )
         action = arguments.pop("action", "")
         arguments.pop("thought", None)
-        if action == "done":
-            return str(arguments.get("answer", "Done"))
-        try:
-            act(sandbox, action, arguments)
-            notes.append(f"{action}({arguments}): OK")
-        except (RuntimeError, KeyError, TypeError, ValueError) as error:
-            notes.append(f"{action}({arguments}): {error}")
-        time.sleep(0.8)
-    return "Reached step limit"
+        if action != "done":
+            try:
+                act(sandbox, action, arguments)
+                notes.append(f"{action}({arguments}): OK")
+            except (RuntimeError, KeyError, TypeError, ValueError) as error:
+                notes.append(f"{action}({arguments}): {error}")
+            time.sleep(0.8)
+        print(f"{name} step {step}: {notes[-1] if action != 'done' else 'done'}")
+        if action == "done" or action == "press_key":
+            if verify_task(sandbox, task):
+                return True
+            if action == "done":
+                notes.append(
+                    "The requested result did not verify. Check and save your work."
+                )
+    return verify_task(sandbox, task)
 
 
 # ## Run the demo
@@ -624,27 +670,22 @@ def main(
         server = serve_grid(tiles)
         create_endpoint_if_missing()
         with ThreadPoolExecutor(max_workers=n) as pool:
-            inputs = list(
-                pool.map(lambda entry: (entry[0], prepare_task(*entry)), desktops)
-            )
+            list(pool.map(lambda entry: prepare_task(*entry), desktops))
 
         def solve(entry):
-            index, (sandbox, prompt) = entry
-            task = desktops[index][1]
+            index, (sandbox, task) = entry
             tile = tiles[index]
             tile["status"] = "Working"
             try:
-                answer = run_agent.remote(sandbox.object_id, prompt, max_steps)
-                tile["status"] = (
-                    "Verified" if verify_task(sandbox, task) else "Not verified"
-                )
-                print(f"{task[0]}: {tile['status']} — {answer}", flush=True)
+                verified = run_agent.remote(sandbox.object_id, index, max_steps)
+                tile["status"] = "Verified" if verified else "Not verified"
+                print(f"{task[0]}: {tile['status']}", flush=True)
             except Exception as error:
                 tile["status"] = "Failed"
                 print(f"{task[0]}: {error}", flush=True)
 
         with ThreadPoolExecutor(max_workers=n) as pool:
-            list(pool.map(solve, enumerate(inputs)))
+            list(pool.map(solve, enumerate(desktops)))
         time.sleep(hold)
     finally:
         if server:

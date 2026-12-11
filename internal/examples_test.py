@@ -1,7 +1,9 @@
 import importlib
 import json
 import pathlib
+import struct
 import sys
+from types import SimpleNamespace
 
 import pytest
 from utils import (
@@ -47,6 +49,37 @@ def test_render(example):
     md = render_example_md(example)
     assert isinstance(md, str)
     assert len(md) > 0
+
+
+def test_computer_use_windows_desktop_verifies_saved_result(
+    monkeypatch, add_root_to_syspath
+):
+    demo = importlib.import_module("13_sandboxes.cua.computer_use_windows_desktop")
+    files = {"/ModalDemo/note.txt": ""}
+    sandbox = SimpleNamespace(filesystem=SimpleNamespace(read_text=files.__getitem__))
+    endpoint = SimpleNamespace(get_url=lambda: "https://model.example")
+    prompts = []
+    replies = iter([{"action": "done"}, {"action": "press_key", "key": "ctrl+s"}])
+
+    def ask_model(url, system, prompt, png):
+        prompts.append(prompt)
+        return next(replies)
+
+    def act(sandbox, action, arguments):
+        assert action == "press_key" and arguments["key"] == "ctrl+s"
+        files["/ModalDemo/note.txt"] = "Hello from Notepad"
+
+    monkeypatch.setattr(demo.modal.Sandbox, "from_id", lambda _: sandbox)
+    monkeypatch.setattr(demo.modal.Server, "from_name", lambda *_: endpoint)
+    monkeypatch.setattr(
+        demo, "screenshot", lambda _: bytes(16) + struct.pack(">II", 1, 1)
+    )
+    monkeypatch.setattr(demo, "ask_model", ask_model)
+    monkeypatch.setattr(demo, "act", act)
+    monkeypatch.setattr(demo, "time", SimpleNamespace(sleep=lambda _: None))
+
+    assert demo.run_agent.local("test-sandbox", task_index=0, max_steps=2)
+    assert "The requested result did not verify" in prompts[1]
 
 
 def test_json():
