@@ -1,6 +1,7 @@
 # ---
 # cmd: ["uv", "run", "--python", "3.12", "--script", "13_sandboxes/harbor_sidecar_proxy.py"]
 # args: ["--n-parallel", "2"]
+# env: {"PYTHONWARNINGS": "error,ignore::DeprecationWarning,ignore::ResourceWarning,ignore::SyntaxWarning"}
 # pytest: false
 # ---
 
