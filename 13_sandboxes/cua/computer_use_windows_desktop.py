@@ -1,497 +1,334 @@
-# # Watch computer-use agents work and play on Windows
-# Use a [Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) per agent.
-# Agents see screenshots and send mouse and keyboard actions with Sandbox.exec.
+# # Build a computer-use agent with a Windows desktop in a Sandbox
+
+# A [Windows Sandbox](https://modal.com/docs/guide/sandbox-windows) runs the desktop.
+# A [Modal Function](https://modal.com/docs/guide/functions) sends screenshots to a
+# [Model API](https://modal.com/docs/guide/model-apis) and runs its chosen actions.
+
+# ## Set up
+#
+# Create a [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth),
+# allow it in your Environment, and store it in a [Secret](https://modal.com/docs/guide/secrets):
+#
+# ```bash
+# modal workspace proxy-tokens create
+# modal workspace proxy-tokens allow wk-... <environment-name>
+# modal secret create example-proxy-token \
+#   MODAL_PROXY_TOKEN_ID=wk-... MODAL_PROXY_TOKEN_SECRET=ws-...
+# ```
 
 import base64
 import hashlib
-import io
 import json
 import os
 import subprocess
 import sys
-import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
-import zipfile
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from collections.abc import Callable
+from pathlib import Path
 
 import modal
 
 app = modal.App("example-computer-use-windows-desktop")
+
+MINUTES = 60  # seconds
+
+# ## Build a desktop from a Windows Image
+
+# The base Image has a 1920×1080 desktop. Install tooling once and publish a
+# [filesystem snapshot](https://modal.com/docs/guide/sandbox-windows#customizing-the-image).
+# PyAutoGUI sends input and MSS captures screenshots for the agent.
+# TightVNC and [noVNC](https://novnc.com) let us watch independently.
+
 BASE = "modal/base/windows-server:2026-12-03"
-IMAGE = "computer-use-windows-desktop:v3"
-PORT = 6080
+IMAGE = "computer-use-windows-terminal:v1"
 PYTHON = r"C:\Program Files\Python313\python.exe"
 DATA = r"C:\ModalDemo"
-MINES_RELEASE = "https://www.chiark.greenend.org.uk/~sgtatham/puzzles"
-MINES_SHA256 = "e536ac8b81d04133429662f088fc74363919088ccc6a962a783c366fff258ce5"
+POWERSHELL = ("powershell.exe", "-NoProfile", "-NonInteractive", "-Command")
+NOVNC_VERSION = "1.6.0"
+NOVNC_SHA256 = "1d0b3b60fd49a344482ef9fbe7d79a433024aaa5542e43ade7e7f211bba2ae47"
+
+INSTALL = rf"""
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$dir = '{DATA}'
+Invoke-WebRequest -UseBasicParsing https://www.python.org/ftp/python/3.13.9/python-3.13.9-amd64.exe -OutFile "$dir\python.exe"
+$p = Start-Process "$dir\python.exe" -ArgumentList '/quiet InstallAllUsers=1 Include_launcher=0 Include_test=0' -PassThru -Wait
+if ($p.ExitCode -ne 0) {{ throw "Python installer exited $($p.ExitCode)" }}
+& '{PYTHON}' -m pip install pyautogui mss pillow websockify
+if ($LASTEXITCODE -ne 0) {{ throw 'pip install failed' }}
+Invoke-WebRequest -UseBasicParsing https://www.tightvnc.com/download/2.8.85/tightvnc-2.8.85-gpl-setup-64bit.msi -OutFile "$dir\vnc.msi"
+$args = "/i $dir\vnc.msi /qn /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=0 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=0"
+$p = Start-Process msiexec.exe -ArgumentList $args -PassThru -Wait
+if ($p.ExitCode -notin 0,3010) {{ throw "TightVNC installer exited $($p.ExitCode)" }}
+Stop-Service tvnserver -ErrorAction SilentlyContinue
+$key = 'HKLM:\SOFTWARE\TightVNC\Server'
+New-Item -Force $key | Out-Null
+New-ItemProperty $key -Name LoopbackOnly -Value 1 -PropertyType DWord -Force | Out-Null
+New-ItemProperty $key -Name AllowLoopback -Value 1 -PropertyType DWord -Force | Out-Null
+New-ItemProperty $key -Name UseVncAuthentication -Value 0 -PropertyType DWord -Force | Out-Null
+Expand-Archive "$dir\novnc.zip" -DestinationPath $dir
+Remove-Item "$dir\python.exe","$dir\vnc.msi","$dir\novnc.zip"
+"""
 
 
-def powershell(sandbox, script, timeout=60):
-    shell = ("powershell.exe", "-NoProfile", "-NonInteractive", "-Command")
-    process = sandbox.exec(*shell, script, timeout=timeout)
-    out, err = process.stdout.read(), process.stderr.read()
-    if process.wait() != 0:
-        raise RuntimeError(f"{out}\n{err}")
-    return out.strip()
-
-
-# ## Build a reusable [Named Image](https://modal.com/docs/guide/named-images)
-
-INSTALLERS = (
-    r"""
-        Invoke-WebRequest -UseBasicParsing https://www.python.org/ftp/python/3.13.9/python-3.13.9-amd64.exe -OutFile "$dir\python.exe"
-        $p = Start-Process "$dir\python.exe" -ArgumentList '/quiet InstallAllUsers=1 Include_launcher=0 Include_test=0' -PassThru -Wait
-        if ($p.ExitCode -ne 0) { throw "Python installer exited $($p.ExitCode)" }
-        & 'C:\Program Files\Python313\python.exe' -m pip install pyautogui mss pillow websockify uiautomation==2.0.29
-        if ($LASTEXITCODE -ne 0) { throw 'pip install failed' }
-    """,
-    r"""
-        Invoke-WebRequest -UseBasicParsing https://www.tightvnc.com/download/2.8.85/tightvnc-2.8.85-gpl-setup-64bit.msi -OutFile "$dir\vnc.msi"
-        $p = Start-Process msiexec.exe -ArgumentList "/i $dir\vnc.msi /qn /norestart ADDLOCAL=Server SERVER_REGISTER_AS_SERVICE=1 SERVER_ADD_FIREWALL_EXCEPTION=0 SET_USEVNCAUTHENTICATION=1 VALUE_OF_USEVNCAUTHENTICATION=0" -PassThru -Wait
-        if ($p.ExitCode -notin 0,3010) { throw "TightVNC installer exited $($p.ExitCode)" }
-        Stop-Service tvnserver -ErrorAction SilentlyContinue
-        $key = 'HKLM:\SOFTWARE\TightVNC\Server'
-        New-Item -Force $key | Out-Null
-        New-ItemProperty $key -Name LoopbackOnly -Value 1 -PropertyType DWord -Force | Out-Null
-        New-ItemProperty $key -Name AllowLoopback -Value 1 -PropertyType DWord -Force | Out-Null
-        New-ItemProperty $key -Name UseVncAuthentication -Value 0 -PropertyType DWord -Force | Out-Null
-    """,
-    r"""
-        Invoke-WebRequest -UseBasicParsing https://downloadarchive.documentfoundation.org/libreoffice/old/25.2.7.2/win/x86_64/LibreOffice_25.2.7.2_Win_x86-64.msi -OutFile "$dir\office.msi"
-        $p = Start-Process msiexec.exe -ArgumentList "/i $dir\office.msi /qn /norestart" -PassThru -Wait
-        if ($p.ExitCode -notin 0,3010) { throw "LibreOffice installer exited $($p.ExitCode)" }
-    """,
-)
-
-
-def build_image():
-    # Simon Tatham's Puzzles (MIT), Mines version 20261129.8291b01.
-    with urllib.request.urlopen(f"{MINES_RELEASE}/mines.exe", timeout=30) as response:
-        mines = response.read()
-    if hashlib.sha256(mines).hexdigest() != MINES_SHA256:
-        raise RuntimeError("Unexpected Mines executable checksum")
-    with urllib.request.urlopen(
-        f"{MINES_RELEASE}/doc/licence.html", timeout=30
-    ) as response:
-        licence = response.read()
-    base = modal.Image.from_name(BASE)
-    builder = modal.Sandbox.create(app=app, image=base, memory=8192, timeout=1200)
+def build_image() -> modal.Image:
+    url = f"https://codeload.github.com/novnc/noVNC/zip/refs/tags/v{NOVNC_VERSION}"
+    with urllib.request.urlopen(url, timeout=30) as response:
+        archive = response.read()
+    if hashlib.sha256(archive).hexdigest() != NOVNC_SHA256:
+        raise RuntimeError("Unexpected noVNC archive checksum")
+    builder = modal.Sandbox.create(
+        app=app, image=modal.Image.from_name(BASE), memory=8192, timeout=20 * MINUTES
+    )
     try:
-        setup = f"$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $dir='{DATA}'"
-        powershell(builder, f"{setup}; mkdir $dir -Force | Out-Null")
-        builder.filesystem.write_bytes(mines, "/ModalDemo/mines.exe")
-        builder.filesystem.write_bytes(licence, "/ModalDemo/mines-LICENSE.html")
-        for script in INSTALLERS:
-            powershell(builder, f"{setup}; {script}", timeout=480)
-        powershell(builder, rf"Remove-Item {DATA}\*.msi,{DATA}\python.exe -Force")
-        image = builder.snapshot_filesystem(ttl=None, timeout=240)
+        run(builder, *POWERSHELL, f"New-Item -ItemType Directory -Force '{DATA}'")
+        builder.filesystem.write_bytes(archive, "/ModalDemo/novnc.zip")
+        run(builder, *POWERSHELL, INSTALL, timeout=8 * MINUTES)
+        image = builder.snapshot_filesystem(timeout=4 * MINUTES, ttl=None)
         image.publish(IMAGE)
         return image
     finally:
         builder.terminate()
 
 
-SCREENSHOT = r"""
+WIDTH, HEIGHT = 1920, 1080
+VIEWER_PORT = 6080
+START_DESKTOP = rf"""
+$ErrorActionPreference = 'Stop'
+Start-Service tvnserver
+& '{PYTHON}' -m websockify --web '{DATA}\noVNC-{NOVNC_VERSION}' {VIEWER_PORT} 127.0.0.1:5900
+"""
+
+# A [readiness probe](https://modal.com/docs/guide/sandboxes#readiness-probes) waits for the viewer.
+
+
+def start_desktop() -> modal.Sandbox:
+    image = modal.Image.from_name(IMAGE)
+    try:
+        image.hydrate()
+    except modal.exception.NotFoundError:
+        image = build_image()
+    sandbox = modal.Sandbox.create(
+        *POWERSHELL,
+        START_DESKTOP,
+        app=app,
+        image=image,
+        cpu=2,
+        memory=4096,
+        timeout=30 * MINUTES,
+        readiness_probe=modal.Probe.with_tcp(VIEWER_PORT),
+    )
+    try:
+        sandbox.wait_until_ready(timeout=3 * MINUTES)
+    except BaseException:
+        sandbox.terminate()
+        raise
+    return sandbox
+
+
+# ## Watch the desktop from your browser
+
+# A [Connect Token](https://modal.com/docs/guide/sandbox-networking#connecting-to-sandboxes-with-http-and-websockets)
+# gives anyone holding the link access to the desktop while the Sandbox runs.
+# The browser opens in view-only mode; keep the link private.
+
+
+def live_view(sandbox: modal.Sandbox) -> str:
+    credentials = sandbox.create_connect_token(port=VIEWER_PORT)
+    auth = {"_modal_connect_token": credentials.token}
+    path = f"websockify?{urllib.parse.urlencode(auth)}"
+    query = urllib.parse.urlencode(
+        dict(autoconnect=1, resize="scale", view_only=1, path=path, **auth)
+    )
+    return f"{credentials.url.rstrip('/')}/vnc.html?{query}"
+
+
+# ## Control the desktop with `Sandbox.exec`
+
+
+def run(sandbox: modal.Sandbox, *command: str, timeout: int = 30) -> str:
+    process = sandbox.exec(*command, timeout=timeout)
+    output = process.stdout.read()
+    if process.wait() != 0:
+        raise RuntimeError(f"{command[0]} failed: {process.stderr.read()}")
+    return output
+
+
+def screenshot(sandbox: modal.Sandbox) -> bytes:
+    """The screen as PNG bytes."""
+    script = """
 import io, sys
 import mss
 from PIL import Image
 with mss.mss() as sct:
     shot = sct.grab(sct.monitors[1])
-    buf = io.BytesIO()
-    desktop = Image.frombytes('RGB', shot.size, shot.rgb)
-    if sys.argv[1:] == ['surf']:
-        # Edge Surf draws its three-digit score onto the canvas, not in UI Automation.
-        r,g,b = desktop.getpixel((1005,110))
-        x = [x for x in range(940,1010) if sum(max(desktop.getpixel((x,y)))<55 for y in range(104,119))>=2]
-        print(r>200 and g>160 and b<120 and bool(x) and max(x)-min(x)>=24)
-        sys.exit()
-    desktop.save(buf, format='PNG')
-    sys.stdout.buffer.write(buf.getvalue())
+png = io.BytesIO()
+Image.frombytes('RGB', shot.size, shot.rgb).save(png, format='PNG')
+sys.stdout.buffer.write(png.getvalue())
 """
-
-INPUT = r"""
-import json, sys
-import pyautogui as gui
-name, args = json.loads(sys.argv[1])
-if name == 'click':
-    gui.click(args['x'], args['y'], clicks=args.get('count', 1), button=args.get('button', 'left'))
-elif name == 'move':
-    gui.moveTo(args['x'], args['y'])
-elif name == 'scroll':
-    gui.moveTo(args['x'], args['y'])
-    gui.scroll(args.get('notches', 3) * (1 if args['direction'] == 'up' else -1))
-elif name == 'drag':
-    gui.moveTo(args['x1'], args['y1'])
-    gui.dragTo(args['x2'], args['y2'], duration=0.4, button='left')
-elif name == 'type_text':
-    gui.write(args['text'], interval=0.025)
-elif name == 'press_key':
-    aliases = {'return': 'enter', 'escape': 'esc', 'windows': 'win'}
-    for _ in range(args.get('count', 1)):
-        gui.hotkey(*(aliases.get(key, key) for key in args['key'].lower().split('+')))
-"""
-
-
-UIA_TASKS = {"expenses.ods", "Downloads", "sunset.png", "Settings"}
-UIA = r"""
-import ctypes
-import uiautomation as auto
-ctypes.windll.user32.SetProcessDPIAware()
-root = auto.GetForegroundControl()
-primary = {'ListItem', 'DataItem', 'Button', 'MenuItem'}
-types = primary | set('CheckBox ComboBox Edit Hyperlink RadioButton SplitButton TabItem TreeItem HeaderItem'.split())
-lines = []
-for item, _ in auto.WalkControl(root, maxDepth=12):
-    try:
-        kind = item.ControlTypeName.removesuffix('Control')
-        if kind not in types or item.IsOffscreen or not item.IsEnabled:
-            continue
-        name = ' '.join(item.Name.split())[:100]
-        r = item.BoundingRectangle
-        x, y = (r.left + r.right) // 2, (r.top + r.bottom) // 2
-        if (name or kind == 'Edit') and r.left < r.right and r.top < r.bottom and 0 <= x < 1920 and 0 <= y < 1080:
-            lines.append((kind not in primary, f'{kind} {name!r}: ({x}, {y})'))
-    except (OSError, ValueError):
-        continue
-    if len(lines) == 120:
-        break
-print(root.Name, *(line for _, line in sorted(lines, key=lambda pair: pair[0])[:60]), sep='\n')
-"""
-
-
-def screenshot(sandbox):
-    process = sandbox.exec(PYTHON, "-c", SCREENSHOT, text=False, timeout=20)
+    process = sandbox.exec(PYTHON, "-c", script, text=False, timeout=20)
     png = process.stdout.read()
-    if process.wait() == 0 and png.startswith(b"\x89PNG"):
-        return png
-    raise RuntimeError(process.stderr.read().decode(errors="replace"))
+    if process.wait() != 0 or not png.startswith(b"\x89PNG"):
+        raise RuntimeError(process.stderr.read().decode(errors="replace"))
+    return png
 
 
-def act(sandbox, action, arguments):
-    if action == "wait":
-        time.sleep(min(float(arguments.get("seconds", 2)), 10))
-        return
-    if action not in {"click", "move", "scroll", "drag", "type_text", "press_key"}:
-        raise ValueError(f"Unknown action: {action!r}")
-    process = sandbox.exec(
-        PYTHON, "-c", INPUT, json.dumps([action, arguments]), timeout=20
-    )
-    if process.wait() != 0:
-        raise RuntimeError(process.stderr.read())
+def pyautogui(sandbox: modal.Sandbox, script: str, args: tuple = ()):
+    prelude = "import json, sys, pyautogui as gui\nargs = json.loads(sys.argv[1])\n"
+    run(sandbox, PYTHON, "-c", prelude + script, json.dumps(args))
 
 
-def create_desktop(image):
-    return modal.Sandbox.create(
-        "powershell.exe",
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        f"$ErrorActionPreference = 'Stop'; Start-Service tvnserver; & '{PYTHON}' -m websockify {PORT} 127.0.0.1:5900",
-        app=app,
-        image=image,
-        memory=4096,
-        cpu=2,
-        timeout=1200,
-        encrypted_ports=[PORT],
-        readiness_probe=modal.Probe.with_tcp(PORT),
-    )
+def click(sandbox: modal.Sandbox, x: int, y: int, button: str = "left", count: int = 1):
+    """Click the left, middle or right mouse button at a point. count=2 double-clicks."""
+    script = "x, y, count, button = args\ngui.click(x, y, clicks=count, button=button)"
+    pyautogui(sandbox, script, (x, y, count, button))
 
 
-# ## Watch the agents live
-# [Connect Tokens](https://modal.com/docs/guide/sandbox-networking#connecting-to-sandboxes-with-http-and-websockets)
-# authorize the WebSocket connection from the view-only localhost page.
+def move(sandbox: modal.Sandbox, x: int, y: int):
+    """Move the mouse to a point without clicking, to hover over it."""
+    pyautogui(sandbox, "gui.moveTo(*args)", (x, y))
 
 
-def serve_grid(tiles):
-    page = """<!doctype html><title>Watch Windows agents</title>
-<style>main {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(40rem,100%),1fr));gap:1rem}</style>
-<main></main><script type="module">
-import RFB from 'https://cdn.jsdelivr.net/gh/novnc/noVNC@v1.6.0/core/rfb.js';
-const load = async () => (await fetch('/tiles')).json();
-const badges = (await load()).map(tile => {
-  const card = document.createElement('article');
-  card.innerHTML = '<strong></strong> <span></span><div style="aspect-ratio:16/9"></div>';
-  card.firstChild.textContent = tile.name;
-  document.querySelector('main').append(card);
-  const rfb = new RFB(card.lastChild, tile.url);
-  rfb.scaleViewport = rfb.viewOnly = true;
-  return card.children[1];
-});
-setInterval(async () => (await load()).forEach((t, i) => badges[i].textContent = t.status), 1000);
-</script>"""
-
-    class Viewer(BaseHTTPRequestHandler):
-        def do_GET(self):
-            kind, body = ("text/html", page)
-            if self.path == "/tiles":
-                kind, body = "application/json", json.dumps(tiles)
-            self.send_response(200)
-            self.send_header("Content-Type", kind)
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body.encode())
-
-        def log_message(self, *_):
-            pass
-
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Viewer)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    print(f"Watch the desktops: http://127.0.0.1:{server.server_port}", flush=True)
-    return server
+def scroll(sandbox: modal.Sandbox, x: int, y: int, direction: str, notches: int = 3):
+    """Turn the mouse wheel "up" or "down" at a point, a number of notches."""
+    clicks = {"up": notches, "down": -notches}[direction]
+    pyautogui(sandbox, "gui.moveTo(*args[:2]); gui.scroll(args[2])", (x, y, clicks))
 
 
-def viewer_socket(sandbox):
-    credentials = sandbox.create_connect_token(port=PORT)
-    host = urllib.parse.urlsplit(credentials.url).netloc
-    query = urllib.parse.urlencode({"_modal_connect_token": credentials.token})
-    return f"wss://{host}/websockify?{query}"
+def drag(sandbox: modal.Sandbox, x1: int, y1: int, x2: int, y2: int):
+    """Press the left mouse button at one point, move to another, and release."""
+    script = "gui.moveTo(*args[0]); gui.dragTo(*args[1], duration=0.4, button='left')"
+    pyautogui(sandbox, script, ((x1, y1), (x2, y2)))
 
 
-# ## Seed work and verify the saved result
-
-RECEIPTS = "Category,Amount\nMeals,46.50\nTaxi,28.00\nSupplies,35.25\n"
-MEMO = """Feb 12 / Warehouse rollout
-Present: Maya Chen, Luis Ortiz, Priya Rao
-Decision: pilot starts March 4 at the south warehouse.
-Maya: Send the pilot checklist by Feb 16.
-Luis: Confirm scanners by Feb 19.
-Priya: Brief shift leads by Feb 21.
-"""
-RECEIPT = dict(Employee="Maya Chen", Category="Travel", Amount="86.40")
-RECEIPT["Receipt ID"] = "TR-1042"
-FOLDERS = {
-    "Contracts": ("Contract", "docx"),
-    "Invoices": ("Invoice", "pdf"),
-    "Photos": ("Photo", "jpg"),
-}
-OFFICE = r"C:\Program Files\LibreOffice\program\soffice.exe"
-EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-FORM_URL = "http://127.0.0.1:8765"
-WALLPAPER = r"(Get-ItemProperty 'HKCU:\Control Panel\Desktop').Wallpaper"
-FORM = r"""from http.server import HTTPServer, SimpleHTTPRequestHandler
-from pathlib import Path
-from urllib.parse import parse_qsl
-import json
-
-class Form(SimpleHTTPRequestHandler):
-    def do_POST(self):
-        body = self.rfile.read(int(self.headers['Content-Length'])).decode()
-        Path(r'C:\ModalDemo\submission.json').write_text(json.dumps(dict(parse_qsl(body))), encoding='utf-8')
-        self.send_response(200)
-        self.send_header('Content-Type', 'text/html')
-        self.end_headers()
-        self.wfile.write(b'<h1>Reimbursement submitted</h1><p>Sent to Finance for review.</p>')
-
-HTTPServer(('127.0.0.1', 8765), lambda *a: Form(*a, directory=r'C:\ModalDemo')).serve_forever()
-"""
-
-MINES_WINDOW = r"""import sys
-from ctypes import WinDLL, create_unicode_buffer
-from ctypes.wintypes import HWND, LPCWSTR
-user32 = WinDLL('user32')
-user32.FindWindowExW.argtypes = HWND, HWND, LPCWSTR, LPCWSTR
-user32.FindWindowExW.restype = HWND
-window = user32.FindWindowExW(None, None, None, 'Mines')
-status = user32.FindWindowExW(window, None, 'msctls_statusbar32', None) if window else None
-message = create_unicode_buffer(128)
-if status:
-    user32.SendMessageW(HWND(status), 0x000D, len(message), message)  # WM_GETTEXT
-if sys.argv[1] == 'resize':
-    import pyautogui as gui
-    window, = gui.getWindowsWithTitle('Mines')
-    w, h = gui.size()
-    window.moveTo(w // 3, h // 7)
-    gui.moveTo(window.right - 4, window.bottom - 4)
-    gui.dragTo(2 * w // 3, 4 * h // 5, duration=0.5)
-    user32.SendMessageW(HWND(status), 0x0005, 0, 0)  # WM_SIZE
-else:
-    print(message.value.rpartition('] ')[2] == 'COMPLETED!')
-"""
-PAINT_CHECK = """from PIL import Image
-im = Image.open(r'C:\\ModalDemo\\sunset.png').convert('RGB')
-colors = [(n, rgb) for n, rgb in im.getcolors(im.width * im.height) if max(rgb) - min(rgb) > 50]
-print(sum(n for n, _ in colors) >= 1200 and sum(n >= 200 for n, _ in colors) >= 3)
-"""
-
-TASKS = [
-    ("Calc Expense Report", "expenses.ods", "Make an expense report from the open ledger. Format the amounts as currency, calculate the total with SUM, chart the three categories, and save the spreadsheet."),
-    ("Edge Reimbursement", "submission.json", "Submit an expense reimbursement using the receipt shown alongside the form."),
-    ("Explorer Downloads Cleanup", "Downloads", "Organize the 12 loose downloads into the existing Contracts, Invoices, and Photos folders, without renaming them."),
-    ("Writer Meeting Memo", "memo.docx", "Turn the open warehouse notes into a meeting memo. Use Warehouse Rollout Memo as the Heading 1 title, preserve the attendees and decision, and format the three action items as bold bullets. Save the document."),
-    ("Paint", "sunset.png", "Draw a colorful sunset over the ocean with a sailboat in Paint. Use at least three colors and save your artwork to the open PNG."),
-    ("Minesweeper", "mine", "Win a game of Minesweeper by revealing all the safe squares without hitting a mine."),
-    ("Edge Surf", "surf", "Play Edge's built-in surfing game at edge://surf and score at least 100."),
-    ("Settings", "Settings", "Use Windows Settings to switch Windows and apps to dark mode and set a different desktop wallpaper."),
-]  # fmt: skip
+def type_text(sandbox: modal.Sandbox, text: str):
+    """Type text using the US keyboard layout into the window with focus."""
+    pyautogui(sandbox, "gui.write(args[0], interval=0.025)", (text,))
 
 
-def prepare_task(sandbox, task):
-    _, output, _ = task
-    fs = sandbox.filesystem
-    if output.endswith((".ods", ".docx")):
-        calc = output.endswith(".ods")
-        source = "expenses.csv" if calc else "memo.rtf"
-        memo = r"{\rtf1\ansi " + r"\par ".join(MEMO.splitlines()) + "}"
-        fs.write_text(RECEIPTS if calc else memo, f"/ModalDemo/{source}")
-        powershell(sandbox, rf"mkdir {DATA}\profile\user -Force | Out-Null")
-        fs.write_text(
-            '<oor:items xmlns:oor="http://openoffice.org/2001/registry"><item oor:path="/org.openoffice.Office.Common/Misc">'
-            '<prop oor:name="FirstRun" oor:op="fuse"><value>false</value></prop>'
-            '<prop oor:name="ShowTipOfTheDay" oor:op="fuse"><value>false</value></prop>'
-            '</item><item oor:path="/org.openoffice.Office.Common/Save/Document">'
-            '<prop oor:name="WarnAlienFormat" oor:op="fuse"><value>false</value></prop></item></oor:items>',
-            "/ModalDemo/profile/user/registrymodifications.xcu",
-        )
-        profile = "-env:UserInstallation=file:///C:/ModalDemo/profile"
-        extension = output.rsplit(".", 1)[-1]
-        convert = f"{profile} --headless --convert-to {extension} --outdir {DATA} {DATA}\\{source}"
-        command = f"Start-Process '{OFFICE}' -Wait -PassThru -ArgumentList '{convert}'"
-        powershell(sandbox, f"$p={command}; exit $p.ExitCode")
-        program, args = OFFICE, f"{profile} --nologo --norestore {DATA}\\{output}"
-    elif output == "submission.json":
-        receipt = "\n".join(f"{key}: {value}" for key, value in RECEIPT.items())
-        fs.write_text(receipt, "/ModalDemo/receipt.txt")
-        fields = '<p><label>{0}<br><input name="{0}" required></label></p>'
-        inputs = "".join(fields.format(key) for key in RECEIPT)
-        fs.write_text(
-            '<title>Expense reimbursement</title><body style="font:24px Segoe UI;margin:64px">'
-            '<h1>Expense reimbursement</h1><div style="display:flex;gap:100px">'
-            f'<form method="post">{inputs}<button>Submit reimbursement</button></form>'
-            f"<aside><h2>Receipt</h2><pre>{receipt}</pre></aside></div>",
-            "/ModalDemo/index.html",
-        )
-        program, args = EDGE, f"--no-first-run {FORM_URL}"
-    elif output == "sunset.png":
-        seed = r"from PIL import Image; Image.new('RGB',(1000,650),'white').save(r'C:\ModalDemo\sunset.png')"
-        process = sandbox.exec(PYTHON, "-c", seed)
-        if process.wait():
-            raise RuntimeError(process.stderr.read())
-        program, args = "mspaint.exe", rf"{DATA}\{output}"
-    elif output == "mine":
-        powershell(
-            sandbox,
-            rf"$p = Start-Process '{DATA}\mines.exe' -ArgumentList 6x6n5 -PassThru; if (!$p.WaitForInputIdle(5000)) {{ throw 'Mines did not open' }}",
-        )
-        process = sandbox.exec(PYTHON, "-c", MINES_WINDOW, "resize", timeout=15)
-        if process.wait():
-            raise RuntimeError(process.stderr.read())
-        return
-    elif output == "surf":
-        program, args = EDGE, "--no-first-run --start-maximized edge://surf"
-    elif output == "Settings":
-        fs.write_text(powershell(sandbox, WALLPAPER), "/ModalDemo/wallpaper.txt")
-        powershell(sandbox, "Start-Process 'ms-settings:colors'")
-        return
-    else:
-        for folder, (prefix, extension) in FOLDERS.items():
-            powershell(sandbox, rf"mkdir {DATA}\Downloads\{folder} -Force | Out-Null")
-            for i in range(1, 5):
-                path = f"/ModalDemo/Downloads/{prefix}-{i}.{extension}"
-                fs.write_text(f"Demo attachment {i}\n", path)
-        program, args = "explorer.exe", f"{DATA}\\Downloads"
-    if output == "submission.json":
-        fs.write_text(FORM, "/ModalDemo/form.py")
-        sandbox.exec(PYTHON, "-u", f"{DATA}\\form.py")
-    launch = f"Start-Process '{program}' -WindowStyle Maximized -ArgumentList '{args}'"
-    powershell(
-        sandbox, f"$ErrorActionPreference='Stop'; $env:SAL_DISABLESKIA='1'; {launch}"
-    )
+def press_key(sandbox: modal.Sandbox, key: str):
+    """Press a key or shortcut, like enter, esc, win, or ctrl+s."""
+    aliases = {"return": "enter", "escape": "esc", "windows": "win"}
+    keys = tuple(aliases.get(k, k) for k in key.lower().split("+"))
+    pyautogui(sandbox, "gui.hotkey(*args)", keys)
 
 
-def verify_task(sandbox, task):
-    _, output, _ = task
+def wait(sandbox: modal.Sandbox, seconds: float = 2):
+    """Do nothing for up to ten seconds, while something loads."""
+    time.sleep(max(0, min(seconds, 10)))
+
+
+# Try the actions without a model: open Notepad and type into it.
+
+
+def scripted_demo(sandbox: modal.Sandbox) -> bytes:
+    run(sandbox, *POWERSHELL, "Start-Process notepad.exe")
     try:
-        fs = sandbox.filesystem
-        if output == "submission.json":
-            return json.loads(fs.read_text("/ModalDemo/submission.json")) == RECEIPT
-        checks = {"surf": SCREENSHOT, "sunset.png": PAINT_CHECK, "mine": MINES_WINDOW}
-        if output in checks:
-            proc = sandbox.exec(PYTHON, "-c", checks[output], output, timeout=15)
-            return proc.stdout.read().strip() == "True" and proc.wait() == 0
-        if output == "Settings":
-            check = r"$c = Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize; $c.AppsUseLightTheme -eq 0 -and $c.SystemUsesLightTheme -eq 0"
-            if powershell(sandbox, check) != "True":
-                return False
-            wallpaper = powershell(sandbox, WALLPAPER)
-            return bool(
-                wallpaper and wallpaper != fs.read_text("/ModalDemo/wallpaper.txt")
-            )
-        if output == "Downloads":
-            actual = powershell(
-                sandbox,
-                f"Get-ChildItem {DATA}\\Downloads -Recurse -File | Select-Object -Expand FullName",
-            )
-            expected = {
-                f"{DATA}\\Downloads\\{d}\\{p}-{i}.{ext}"
-                for d, (p, ext) in FOLDERS.items()
-                for i in range(1, 5)
-            }
-            return set(actual.splitlines()) == expected
-        artifact = fs.read_bytes(f"/ModalDemo/{output}")
-        with zipfile.ZipFile(io.BytesIO(artifact)) as document:
-            if output == "expenses.ods":
-                sheet = document.read("content.xml")
-                markers = [
-                    b"SUM(",
-                    b'office:value="109.75"',
-                    b'office:value-type="currency"',
-                ]
-                charts = (p for p in document.namelist() if p.endswith("/content.xml"))
-                return all(m in sheet for m in markers) and any(
-                    b"chart:class=" in document.read(p) for p in charts
-                )
-            memo = document.read("word/document.xml")
-            required = [b"Warehouse Rollout Memo", b'val="Heading1"']
-            required.extend(line.encode() for line in MEMO.splitlines()[1:])
-            return (
-                memo.count(b"<w:numPr>") == 3
-                and memo.count(b"<w:b/>") >= 3
-                and all(value in memo for value in required)
-            )
-    except (modal.exception.SandboxFilesystemNotFoundError, zipfile.BadZipFile):
-        return False
+        pyautogui(
+            sandbox,
+            """
+import time
+for _ in range(40):
+    if 'notepad' in (gui.getActiveWindowTitle() or '').lower():
+        break
+    time.sleep(0.25)
+else:
+    raise RuntimeError('Notepad did not open')
+""",
+        )
+        type_text(sandbox, "Hello from a Modal Sandbox!")
+        press_key(sandbox, "ctrl+a")
+        return screenshot(sandbox)
+    finally:
+        cleanup = "Stop-Process -Name notepad -ErrorAction SilentlyContinue"
+        run(sandbox, *POWERSHELL, cleanup)
 
 
-# ## Run a screenshot/action loop with a [Model API](https://modal.com/docs/guide/model-apis)
-# Store an environment-scoped Proxy Token in the example-proxy-token Secret.
+# ## Show the screen to a multimodal LLM
 
 MODEL_APIS = {
     "zai-org/GLM-5.4": "example-glm-5-4",
     "moonshotai/Kimi-K3.1-Pro": "example-kimi-k3-1-pro",
-    "deepseek-ai/DeepSeek-V4.1-Flash-1017-Fast": "deepseek-v4-1-flash-1017-fast",
     "Qwen/Qwen4-35B-A3B": "example-qwen4-35b-a3b",
 }
-TOKEN_KEYS = ["MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"]
-token_secret = modal.Secret.from_name("example-proxy-token", required_keys=TOKEN_KEYS)
+MODEL = "zai-org/GLM-5.4"
 
 
-def ask_model(url, model, system, prompt, png):
-    image_url = dict(url=f"data:image/png;base64,{base64.b64encode(png).decode()}")
-    content = [dict(type="text", text=prompt)]
-    content.append(dict(type="image_url", image_url=image_url))
+def create_endpoint_if_missing(model: str):
+    name = MODEL_APIS[model]
+    command = [sys.executable, "-m", "modal", "endpoint"]
+    endpoints = json.loads(
+        subprocess.check_output([*command, "list", "--json"], text=True)
+    )
+    if not any(endpoint["name"] == name for endpoint in endpoints):
+        subprocess.run(
+            [*command, "create", "--shared", "--name", name, "--model", model],
+            check=True,
+        )
+
+
+proxy_token_secret = modal.Secret.from_name(
+    "example-proxy-token",
+    required_keys=["MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"],
+)
+
+
+def proxy_token() -> str:
+    return ".".join(
+        os.environ[key] for key in ("MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET")
+    )
+
+
+def wait_for_endpoint(model: str) -> str:
+    name = MODEL_APIS[model]
+    server = modal.Server.from_name(f"ep-{name}", "Server")
+    headers = {"Authorization": f"Bearer {proxy_token()}"}
+    deadline = time.monotonic() + 5 * MINUTES
+    while time.monotonic() < deadline:
+        try:
+            if url := server.get_url():
+                request = urllib.request.Request(f"{url}/v1/models", headers=headers)
+                with urllib.request.urlopen(request, timeout=10):
+                    return url
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403):  # waiting will not fix a rejected token
+                raise PermissionError("The Model API rejected the Proxy Token.")
+        except (modal.exception.NotFoundError, urllib.error.URLError):
+            pass
+        time.sleep(2)
+    raise TimeoutError(f"Model API {name!r} is not ready.")
+
+
+# Each OpenAI-compatible request sends instructions, recent actions, and a screenshot.
+
+
+def ask_model(url: str, model: str, system: str, prompt: str, png: bytes) -> dict:
+    image_url = "data:image/png;base64," + base64.b64encode(png).decode()
+    content = [
+        dict(type="text", text=prompt),
+        dict(type="image_url", image_url={"url": image_url}),
+    ]
     messages = [dict(role="system", content=system), dict(role="user", content=content)]
-    payload = dict(
-        model=model, response_format={"type": "json_object"}, messages=messages
-    )
-    token = ".".join(os.environ[key] for key in TOKEN_KEYS)
-    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
-    request = urllib.request.Request(
-        f"{url}/v1/chat/completions", json.dumps(payload).encode(), headers
-    )
-    for delay in (0, 1, 3):
+    payload = dict(model=model, messages=messages)
+    payload["response_format"] = {"type": "json_object"}
+    headers = {
+        "Authorization": f"Bearer {proxy_token()}",
+        "Content-Type": "application/json",
+    }
+    data = json.dumps(payload).encode()
+    request = urllib.request.Request(f"{url}/v1/chat/completions", data, headers)
+    for delay in (0, 2, 5):
         time.sleep(delay)
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
-                reply = json.load(response)["choices"][0]["message"]["content"]
-                action = json.loads(reply)
-                if isinstance(action, dict) and isinstance(action.get("action"), str):
-                    return action
-                raise ValueError("Expected an action object")
+            with urllib.request.urlopen(request, timeout=3 * MINUTES) as response:
+                reply = json.load(response)
+            action = json.loads(reply["choices"][0]["message"]["content"])
+            if isinstance(action, dict) and isinstance(action.get("action"), str):
+                return action
+            raise ValueError("Expected an action object")
         except (KeyError, IndexError, TypeError, ValueError):
             content[0]["text"] = prompt + "\nReturn exactly one JSON action object."
             request.data = json.dumps(payload).encode()
@@ -500,131 +337,129 @@ def ask_model(url, model, system, prompt, png):
                 raise
         except TimeoutError:
             pass
+    return {}
 
 
-@app.function(secrets=[token_secret], timeout=900)
-def run_agent(
-    sandbox_id: str, task_index: int, model: str, max_steps: int
-) -> tuple[bool, int]:
+# ## Hand the desktop to an agent
+
+ACTIONS: dict[str, Callable] = {
+    "click": click,
+    "move": move,
+    "scroll": scroll,
+    "drag": drag,
+    "type_text": type_text,
+    "press_key": press_key,
+    "wait": wait,
+}
+
+SYSTEM = f"""You operate a Windows desktop to complete a task using only its GUI.
+Each turn you get a screenshot of the screen, which is {WIDTH}x{HEIGHT} pixels.
+Give positions in pixels from the top-left corner of the screenshot.
+
+Reply with one JSON object and nothing else, holding your thought,
+the name of one action, and that action's arguments:
+{{"thought": "<what you see and what you will do next>", "action": "click", "x": 512, "y": 384}}
+
+Actions:
+- click(x: int, y: int, button: str = "left", count: int = 1) - {click.__doc__}
+- move(x: int, y: int) - {move.__doc__}
+- scroll(x: int, y: int, direction: str, notches: int = 3) - {scroll.__doc__}
+- drag(x1: int, y1: int, x2: int, y2: int) - {drag.__doc__}
+- type_text(text: str) - {type_text.__doc__}
+- press_key(key: str) - {press_key.__doc__}
+- wait(seconds: float = 2) - {wait.__doc__}
+- done(answer: str) - Finish, once the screenshot shows the task is complete.
+
+Take one action per turn. You only see the current screen and your earlier thoughts."""
+
+
+@app.function(secrets=[proxy_token_secret], timeout=30 * MINUTES)
+def run_agent(sandbox_id: str, task: str, model: str, max_steps: int = 50) -> str:
     sandbox = modal.Sandbox.from_id(sandbox_id)
-    task = TASKS[task_index]
-    name, output, instruction = task
-    endpoint = modal.Server.from_name(f"ep-{MODEL_APIS[model]}", "Server")
-    for _ in range(60):
-        with suppress(modal.exception.NotFoundError):
-            if url := endpoint.get_url():
-                break
-        time.sleep(2)
-    else:
-        raise TimeoutError("The Model API did not start.")
-
-    system = """Operate a 1920x1080 Windows desktop using screenshots.
-Coordinates are pixels from the top left. Return a single JSON object with
-one action, its flat arguments, and an optional thought. For example:
-{"action":"click","x":512,"y":384}
-Actions: click(x,y,button="left",count=1), move(x,y), scroll(x,y,direction,notches=3),
-drag(x1,y1,x2,y2), type_text(text), press_key(key,count=1), wait(seconds), done(answer).
-Use only the GUI. For listed controls use their exact x,y coordinates. Prefer keyboard shortcuts and finish once the work is saved."""
-    notes = []
+    url = wait_for_endpoint(model)
+    notes: list[str] = []
     for step in range(1, max_steps + 1):
-        prompt = f"{name} (step {step}): {instruction}\nRecent steps:\n" + "\n".join(
-            notes[-10:]
-        )
-        if output in UIA_TASKS:
-            process = sandbox.exec(PYTHON, "-X", "utf8", "-c", UIA, timeout=10)
-            visible = process.stdout.read()
-            if process.wait() == 0:
-                prompt += "\nUI Automation:\n" + visible
-        arguments = ask_model(url, model, system, prompt, screenshot(sandbox))
-        if arguments is None:
+        prompt = f"Task: {task}\n\nYour recent steps:\n" + "\n".join(notes[-10:])
+        arguments = ask_model(url, model, SYSTEM, prompt, screenshot(sandbox))
+        if not arguments:
             notes.append("No valid action received. Use the required JSON format.")
             continue
-        action = arguments.pop("action")
-        thought = arguments.pop("thought", "")
-        if isinstance(extra := arguments.pop("arguments", None), dict):
-            arguments = {**extra, **arguments}
-        if action != "done":
-            try:
-                act(sandbox, action, arguments)
-                notes.append(f"{thought} → {action}({arguments}): OK")
-            except (RuntimeError, KeyError, TypeError, ValueError) as error:
-                notes.append(f"{action}({arguments}): {error}")
-            time.sleep(0.8)
-        print(f"{name} step {step}: {notes[-1] if action != 'done' else 'done'}")
-        if action in {"done", "press_key", "click", "wait"} and verify_task(
-            sandbox, task
-        ):
-            return True, step
+        thought, action = arguments.pop("thought", ""), arguments.pop("action", None)
+        print(f"{step:>2}. {thought}\n    {action}({arguments})")
+
         if action == "done":
-            notes.append("The result did not verify. Check and save your work.")
-    return verify_task(sandbox, task), max_steps
+            return arguments.get("answer", "")
+        try:
+            ACTIONS[action](sandbox, **arguments)
+            result = "ok"
+        except Exception as error:  # tell the model, so it can try something else
+            result = f"error: {error!r}"
+        notes.append(f"{step}. {thought} -> {action}({arguments}): {result}")
+        time.sleep(2)  # give the screen a moment to change
+    return "Ran out of steps."
 
 
-# Run `modal run computer_use_windows_desktop.py --n 8` and open the localhost URL.
+# ## Put it all together
+
+# We run the scripted demo, then ask the agent to use Command Prompt.
+# We verify its work by comparing the saved file to a fresh `ver` command.
+
+VERSION_FILE = "/ModalDemo/windows-version.txt"
+TASK = rf"Open Command Prompt and use it to save the output of `ver` to the file {DATA}\windows-version.txt"
+
+
+def verify_version(sandbox: modal.Sandbox) -> bool:
+    expected = run(sandbox, "cmd.exe", "/d", "/c", "ver").strip()
+    try:
+        written = sandbox.filesystem.read_text(VERSION_FILE).strip()
+    except modal.exception.SandboxFilesystemNotFoundError:
+        return False
+    return bool(expected) and written == expected
 
 
 @app.local_entrypoint()
-def main(
-    n: int = 1,
-    model: str = "zai-org/GLM-5.4",
-    max_steps: int = 45,
-    hold: int = 15,
-    build_only: bool = False,
-):
-    if build_only:
-        build_image()
-        return
-    valid_limits = 1 <= n <= len(TASKS) and max_steps > 0 and hold >= 0
-    if model not in MODEL_APIS or not valid_limits:
-        raise ValueError("Invalid model, desktop count, or limits.")
-    name = MODEL_APIS[model]
-    cli = [sys.executable, "-m", "modal", "endpoint"]
-    endpoints = json.loads(subprocess.check_output([*cli, "list", "--json"]))
-    if not any(endpoint["name"] == name for endpoint in endpoints):
-        create = [*cli, "create", "--shared", "--name", name, "--model", model]
-        subprocess.run(create, check=True)
-    image = modal.Image.from_name(IMAGE)
-    sandboxes, server = [], None
+def main(task: str = TASK, model: str = MODEL):
+    if model not in MODEL_APIS:
+        raise ValueError(f"Choose a model from: {', '.join(MODEL_APIS)}")
+    output_dir = Path.home() / "computer-use-windows-desktop"
+    output_dir.mkdir(exist_ok=True)
+    create_endpoint_if_missing(model)
+
+    sandbox = start_desktop()
     try:
-        try:
-            sandboxes.append(create_desktop(image))
-        except modal.exception.NotFoundError:
-            image = build_image()
-            sandboxes.append(create_desktop(image))
+        print(f"Watch the desktop live:\n{live_view(sandbox)}\n")
 
-        def boot(_):
-            sandboxes.append(create_desktop(image))
+        (output_dir / "scripted.png").write_bytes(scripted_demo(sandbox))
+        print(f"Typed into the text editor: {output_dir / 'scripted.png'}")
 
-        with ThreadPoolExecutor(max_workers=n) as pool:
-            list(pool.map(boot, range(n - 1)))
-            list(pool.map(lambda sb: sb.wait_until_ready(timeout=120), sandboxes))
-            tiles = [
-                {"name": task[0], "url": viewer_socket(sb), "status": "Ready"}
-                for sb, task in zip(sandboxes, TASKS)
-            ]
-            server = serve_grid(tiles)
+        print(f"\nTask: {task}")
+        answer = run_agent.remote(sandbox.object_id, task, model)
+        (output_dir / "agent.png").write_bytes(screenshot(sandbox))
+        print(f"\nAgent finished: {answer}\nFinal screen: {output_dir / 'agent.png'}")
 
-            def solve(i):
-                sb = sandboxes[i]
-                try:
-                    prepare_task(sb, TASKS[i])
-                    start = time.monotonic()
-                    verified, steps = run_agent.remote(
-                        sb.object_id, i, model, max_steps
-                    )
-                except Exception as error:
-                    tiles[i]["status"] = "Failed"
-                    print(f"{tiles[i]['name']}: Failed: {error}", flush=True)
-                    return
-                elapsed = time.monotonic() - start
-                status = tiles[i]["status"] = "Verified" if verified else "Not verified"
-                print(f"{tiles[i]['name']}: {status} ({steps} steps, {elapsed:.1f}s)")
-
-            list(pool.map(solve, range(n)))
-        time.sleep(hold)
+        if task == TASK:
+            print("Task", "succeeded." if verify_version(sandbox) else "failed.")
     finally:
-        if server:
-            server.shutdown()
-            server.server_close()
-        with ThreadPoolExecutor(max_workers=n) as pool:
-            list(pool.map(lambda sb: sb.terminate(), sandboxes))
+        sandbox.terminate()
+
+
+# ```bash
+# modal run computer_use_windows_desktop.py
+# ```
+
+# ## Give the agent a task of your own
+
+# Use `--task` to give the agent another goal, and `--model` to change models:
+#
+# ```bash
+# modal run computer_use_windows_desktop.py \
+#   --task "Open Paint and draw a house: a square with a triangle roof and a door."
+# ```
+
+# ## Clean up
+
+# The Sandbox terminates automatically. Stop the reusable Model API when done:
+#
+# ```bash
+# modal endpoint stop example-glm-5-4
+# ```
