@@ -106,27 +106,29 @@ Start-Service tvnserver
 
 
 def start_desktop() -> modal.Sandbox:
-    image = modal.Image.from_name(IMAGE)
     try:
-        image.hydrate()
+        sandbox = create_desktop(modal.Image.from_name(IMAGE))
     except modal.exception.NotFoundError:
-        image = build_image()
-    sandbox = modal.Sandbox.create(
-        *POWERSHELL,
-        START_DESKTOP,
-        app=app,
-        image=image,
-        cpu=2,
-        memory=4096,
-        timeout=30 * MINUTES,
-        readiness_probe=modal.Probe.with_tcp(VIEWER_PORT),
-    )
+        sandbox = create_desktop(build_image())
     try:
         sandbox.wait_until_ready(timeout=3 * MINUTES)
     except BaseException:
         sandbox.terminate()
         raise
     return sandbox
+
+
+def create_desktop(image: modal.Image) -> modal.Sandbox:
+    return modal.Sandbox.create(
+        *POWERSHELL,
+        START_DESKTOP,
+        app=app,
+        image=image,
+        cpu=2,
+        memory=8192,
+        timeout=30 * MINUTES,
+        readiness_probe=modal.Probe.with_tcp(VIEWER_PORT),
+    )
 
 
 # ## Watch the desktop from your browser
@@ -163,7 +165,7 @@ def screenshot(sandbox: modal.Sandbox) -> bytes:
 import io, sys
 import mss
 from PIL import Image
-with mss.mss() as sct:
+with mss.MSS() as sct:
     shot = sct.grab(sct.monitors[1])
 png = io.BytesIO()
 Image.frombytes('RGB', shot.size, shot.rgb).save(png, format='PNG')
