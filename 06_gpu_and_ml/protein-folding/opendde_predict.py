@@ -47,7 +47,7 @@ def download_checkpoint() -> str:
 
     checkpoint = hf_hub_download(
         repo_id="aurekaresearch/OpenDDE",
-        filename="checkpoints/v2/opendde_v2.pt",
+        filename="checkpoints/v2/opendde_v2_co.pt",
         revision=CHECKPOINT_REVISION,
         local_dir=OPENDDE_ROOT_DIR,
     )
