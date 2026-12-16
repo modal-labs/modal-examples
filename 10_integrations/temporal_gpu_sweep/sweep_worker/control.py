@@ -76,6 +76,19 @@ async def ensure_worker_deployment(
     )
     config, group = compute_config(app_name, function_name, environment, workspace_id)
 
+    await service.validate_worker_deployment_version_compute_config(
+        service_pb2.ValidateWorkerDeploymentVersionComputeConfigRequest(
+            namespace=namespace,
+            deployment_version=version,
+            compute_config_scaling_groups={
+                "default": config_pb2.ComputeConfigScalingGroupUpdate(
+                    scaling_group=group
+                )
+            },
+            identity=IDENTITY,
+        )
+    )
+
     try:
         await service.create_worker_deployment(
             service_pb2.CreateWorkerDeploymentRequest(
