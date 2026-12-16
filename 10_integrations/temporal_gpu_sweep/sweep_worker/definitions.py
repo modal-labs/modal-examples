@@ -1,4 +1,5 @@
 import asyncio
+import threading
 import time
 from dataclasses import asdict, dataclass
 from datetime import timedelta
@@ -24,7 +25,7 @@ class TrialResult:
     seconds: float
 
 
-def _train_trial(config: TrialConfig) -> TrialResult:
+def _train_trial(config: TrialConfig, stop_requested: threading.Event) -> TrialResult:
     import torch
 
     if not torch.cuda.is_available():
@@ -50,6 +51,8 @@ def _train_trial(config: TrialConfig) -> TrialResult:
     loss_fn = torch.nn.MSELoss()
 
     for _ in range(1_500):
+        if stop_requested.is_set():
+            raise RuntimeError("training cancelled")
         optimizer.zero_grad(set_to_none=True)
         loss_fn(model(x_train), y_train).backward()
         optimizer.step()
@@ -75,7 +78,12 @@ def _train_trial(config: TrialConfig) -> TrialResult:
 
 @activity.defn
 async def train_trial(config: TrialConfig) -> TrialResult:
-    return await asyncio.to_thread(_train_trial, config)
+    stop_requested = threading.Event()
+    try:
+        return await asyncio.to_thread(_train_trial, config, stop_requested)
+    except asyncio.CancelledError:
+        stop_requested.set()
+        raise
 
 
 @workflow.defn(versioning_behavior=VersioningBehavior.PINNED)
