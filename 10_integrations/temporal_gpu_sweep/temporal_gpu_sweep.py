@@ -81,7 +81,7 @@ def configure(config) -> None:
     config.worker_config["max_concurrent_activities"] = 1
 
 
-# One trial per worker makes the burst easy to see: twelve trials start up to four GPU workers.
+# One trial per worker makes GPU capacity easy to see; `max_containers` caps the burst.
 # Raise `max_concurrent_activities` or `max_containers` when adapting this to real workloads.
 
 
