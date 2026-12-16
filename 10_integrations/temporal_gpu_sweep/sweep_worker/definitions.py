@@ -24,8 +24,7 @@ class TrialResult:
     seconds: float
 
 
-@activity.defn
-def train_trial(config: TrialConfig) -> TrialResult:
+def _train_trial(config: TrialConfig) -> TrialResult:
     import torch
 
     if not torch.cuda.is_available():
@@ -72,6 +71,11 @@ def train_trial(config: TrialConfig) -> TrialResult:
         validation_loss=validation_loss,
         seconds=seconds,
     )
+
+
+@activity.defn
+async def train_trial(config: TrialConfig) -> TrialResult:
+    return await asyncio.to_thread(_train_trial, config)
 
 
 @workflow.defn(versioning_behavior=VersioningBehavior.PINNED)
