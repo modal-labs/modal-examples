@@ -7,7 +7,6 @@ import uuid
 from datetime import timedelta
 from pathlib import Path
 
-from google.protobuf.field_mask_pb2 import FieldMask
 from temporalio.api.compute.v1 import config_pb2, provider_pb2, scaler_pb2
 from temporalio.api.deployment.v1 import message_pb2 as deployment_pb2
 from temporalio.api.workflowservice.v1 import request_response_pb2 as service_pb2
@@ -74,21 +73,6 @@ async def ensure_worker_deployment(
         deployment_name=deployment_name,
         build_id=build_id,
     )
-    config, group = compute_config(app_name, function_name, environment, workspace_id)
-
-    await service.validate_worker_deployment_version_compute_config(
-        service_pb2.ValidateWorkerDeploymentVersionComputeConfigRequest(
-            namespace=namespace,
-            deployment_version=version,
-            compute_config_scaling_groups={
-                "default": config_pb2.ComputeConfigScalingGroupUpdate(
-                    scaling_group=group
-                )
-            },
-            identity=IDENTITY,
-        )
-    )
-
     try:
         await service.create_worker_deployment(
             service_pb2.CreateWorkerDeploymentRequest(
@@ -103,39 +87,47 @@ async def ensure_worker_deployment(
             raise
 
     try:
-        await service.create_worker_deployment_version(
-            service_pb2.CreateWorkerDeploymentVersionRequest(
+        await service.describe_worker_deployment_version(
+            service_pb2.DescribeWorkerDeploymentVersionRequest(
                 namespace=namespace,
                 deployment_version=version,
-                compute_config=config,
-                identity=IDENTITY,
-                request_id=str(uuid.uuid4()),
             )
         )
+        version_exists = True
     except RPCError as error:
-        if error.status != RPCStatusCode.ALREADY_EXISTS:
+        if error.status != RPCStatusCode.NOT_FOUND:
             raise
-        await service.update_worker_deployment_version_compute_config(
-            service_pb2.UpdateWorkerDeploymentVersionComputeConfigRequest(
+        version_exists = False
+
+    if not version_exists:
+        config, group = compute_config(
+            app_name, function_name, environment, workspace_id
+        )
+        await service.validate_worker_deployment_version_compute_config(
+            service_pb2.ValidateWorkerDeploymentVersionComputeConfigRequest(
                 namespace=namespace,
                 deployment_version=version,
                 compute_config_scaling_groups={
                     "default": config_pb2.ComputeConfigScalingGroupUpdate(
-                        scaling_group=group,
-                        update_mask=FieldMask(
-                            paths=[
-                                "provider.type",
-                                "provider.details",
-                                "scaler.type",
-                                "scaler.details",
-                            ]
-                        ),
+                        scaling_group=group
                     )
                 },
                 identity=IDENTITY,
-                request_id=str(uuid.uuid4()),
             )
         )
+        try:
+            await service.create_worker_deployment_version(
+                service_pb2.CreateWorkerDeploymentVersionRequest(
+                    namespace=namespace,
+                    deployment_version=version,
+                    compute_config=config,
+                    identity=IDENTITY,
+                    request_id=str(uuid.uuid4()),
+                )
+            )
+        except RPCError as error:
+            if error.status != RPCStatusCode.ALREADY_EXISTS:
+                raise
 
     deadline = time.monotonic() + 300
     while True:

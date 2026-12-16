@@ -32,7 +32,7 @@ import modal
 
 APP_NAME = "example-temporal-gpu-sweep"
 DEPLOYMENT_NAME = "example-temporal-gpu-sweep"
-BUILD_ID = "build-1"
+BUILD_ID = "build-1"  # Bump when workflow or activity code changes.
 TASK_QUEUE = "example-temporal-gpu-sweep"
 FUNCTION_TIMEOUT = timedelta(minutes=4)
 
