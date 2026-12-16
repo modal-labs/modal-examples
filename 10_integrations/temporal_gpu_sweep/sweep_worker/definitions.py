@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from temporalio import activity, workflow
 from temporalio.common import RetryPolicy, VersioningBehavior
+from temporalio.exceptions import ApplicationError
 
 
 @dataclass(frozen=True)
@@ -90,6 +91,9 @@ async def train_trial(config: TrialConfig) -> TrialResult:
 class SweepWorkflow:
     @workflow.run
     async def run(self, trial_count: int) -> dict:
+        if trial_count < 1:
+            raise ApplicationError("trial_count must be positive")
+
         hidden_dims = [256, 512, 768, 1024]
         learning_rates = [0.001, 0.003, 0.01]
         configs = [
