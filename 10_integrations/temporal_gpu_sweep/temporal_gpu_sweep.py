@@ -1,31 +1,46 @@
 # ---
-# cmd: ["python", "10_integrations/temporal_gpu_sweep/temporal_gpu_sweep.py"]
+# cmd: ["modal", "run", "10_integrations/temporal_gpu_sweep/temporal_gpu_sweep.py"]
 # lambda-test: false  # missing-secret
 # ---
 
 # # Burst Temporal workers onto GPUs with Modal
 
 # [Temporal Serverless Workers on Modal](https://docs.temporal.io/serverless-workers/modal)
-# let Temporal Cloud start Modal Functions when workflow and activity tasks need capacity.
-# This example uses that integration to run a small PyTorch hyperparameter sweep:
-# Temporal durably fans out the trials, and Modal supplies GPU workers only while work is waiting.
+# let Temporal Cloud invoke a Modal Function when workflow and activity tasks need capacity.
+# The Function starts a Temporal worker, which drains tasks and exits.
+# This example uses those workers to run a small PyTorch hyperparameter sweep:
+# Temporal durably fans out the trials, and Modal supplies GPUs only while work is waiting.
 
-# The integration is in pre-release and requires Temporal Cloud access.
-# Once access is enabled, connect your Modal workspace in Temporal Cloud under
-# **Settings → Connections → Modal** and create a Modal Secret with your Temporal credentials:
+# ## Setup
+
+# The integration is in pre-release. Once Temporal Cloud enables it for your account,
+# connect your Modal workspace under **Settings → Connections → Modal** in Temporal Cloud.
+# Then create a Modal Secret with your Temporal credentials:
 
 # ```bash
 # modal secret create temporal-cloud-credentials \
-#   TEMPORAL_ADDRESS=<namespace>.tmprl.cloud:7233 \
+#   TEMPORAL_ADDRESS=<namespace-grpc-endpoint> \
 #   TEMPORAL_NAMESPACE=<namespace> \
 #   TEMPORAL_API_KEY=<api-key>
 # ```
 
-# Create the Secret in the Modal environment where you run this example.
-# Then run the example with the single command shown above. It deploys the worker,
-# registers the Temporal Worker Deployment if needed, starts the sweep, and prints the best trial.
+# Create the Secret in the Modal environment where you run this example, then deploy the worker:
 
-import asyncio
+# ```bash
+# modal deploy 10_integrations/temporal_gpu_sweep/temporal_gpu_sweep.py
+# ```
+
+# In Temporal Cloud, open your namespace and create a Worker Deployment named
+# `example-temporal-gpu-sweep` with Build ID `build-1`. Select Modal compute and enter
+# App `example-temporal-gpu-sweep`, Function `temporal_worker`, and the Modal environment
+# used above. Select the connected Modal workspace. The creation form validates the
+# compute configuration and sets the initial version as current. See Temporal's
+# [deployment guide](https://docs.temporal.io/production-deployment/worker-deployments/serverless-workers/modal)
+# for the equivalent CLI commands.
+
+import os
+import time
+import uuid
 from datetime import timedelta
 
 import modal
@@ -87,35 +102,38 @@ async def temporal_worker() -> None:
     )
 
 
-# The control Function creates or updates the Temporal Worker Deployment, waits for the
-# first worker invocation to register the task queue, starts the workflow, and waits for it.
-# That keeps the repeatable demo to one command after the one-time Cloud setup above.
+# The control Function starts the workflow and waits for it. It runs on Modal so the
+# Temporal credentials can stay in the Modal Secret rather than your local environment.
 
 
 @app.function(timeout=600, secrets=[temporal_secret])
-def run_sweep(trial_count: int = 12) -> dict:
-    from sweep_worker.control import modal_identity, run
+async def run_sweep(trial_count: int = 12) -> dict:
+    from sweep_worker.definitions import SweepWorkflow
+    from temporalio.client import Client
 
-    environment, workspace_id = modal_identity()
-    return asyncio.run(
-        run(
-            trial_count=trial_count,
-            deployment_name=DEPLOYMENT_NAME,
-            build_id=BUILD_ID,
-            task_queue=TASK_QUEUE,
-            app_name=APP_NAME,
-            function_name="temporal_worker",
-            environment=environment,
-            workspace_id=workspace_id,
-        )
+    client = await Client.connect(
+        os.environ["TEMPORAL_ADDRESS"],
+        namespace=os.environ["TEMPORAL_NAMESPACE"],
+        api_key=os.environ["TEMPORAL_API_KEY"],
+        tls=True,
     )
+    started = time.monotonic()
+    handle = await client.start_workflow(
+        SweepWorkflow.run,
+        trial_count,
+        id=f"temporal-gpu-sweep-{uuid.uuid4().hex[:12]}",
+        task_queue=TASK_QUEUE,
+        execution_timeout=timedelta(minutes=10),
+    )
+    result = await handle.result()
+    result["workflow_id"] = handle.id
+    result["wall_seconds"] = time.monotonic() - started
+    return result
 
 
-if __name__ == "__main__":
-    with modal.enable_output():
-        app.deploy()
-
-    summary = run_sweep.remote(trial_count=12)
+@app.local_entrypoint()
+def main(trial_count: int = 12) -> None:
+    summary = run_sweep.remote(trial_count)
 
     print(f"workflow: {summary['workflow_id']}")
     for trial in summary["trials"]:
