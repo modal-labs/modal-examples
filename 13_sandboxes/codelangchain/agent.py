@@ -81,7 +81,7 @@ def run(code: str, sb: modal.Sandbox) -> tuple[str, str]:
 
     if exc.returncode != 0:
         print(
-            f"{COLOR['HEADER']}📦: Failed with exitcode {sb.returncode}{COLOR['ENDC']}"
+            f"{COLOR['HEADER']}📦: Failed with exitcode {exc.returncode}{COLOR['ENDC']}"
         )
 
     return stdout, stderr

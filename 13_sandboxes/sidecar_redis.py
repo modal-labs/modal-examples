@@ -81,7 +81,7 @@ assert request("/count") == {"count": 2}
 # [container images](https://modal.com/docs/guide/images). Note that Sidecars
 # require a pre-built image, so it is built before the Sidecar starts.
 #
-# A [readiness probe](https://modal.com/docs/guide/sandboxes#readiness-probes) confirms
+# A [readiness probe](https://modal.com/docs/guide/sandbox-lifecycle#readiness-probes) confirms
 # that the app can read from Redis and the driver runs the test.
 
 

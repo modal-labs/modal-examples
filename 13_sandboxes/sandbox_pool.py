@@ -23,7 +23,7 @@
 # a Sandbox with enough time left.
 #
 # Each Sandbox is configured with a
-# [readiness probe](https://modal.com/docs/guide/sandboxes#readiness-probes) so we can
+# [readiness probe](https://modal.com/docs/guide/sandbox-lifecycle#readiness-probes) so we can
 # reliably wait for the server to be ready before adding it to the pool.
 #
 # It's structured into two Apps:
@@ -98,8 +98,8 @@ class SandboxReference:
 # lifetime (`expires_at`, not health at all). `is_still_good` combines the last two.
 #
 # `is_healthy` returns false on three types of failures: the Sandbox is gone, the server
-# crashed, or the Tunnel is flaky. To tell them apart, check the Sandbox itself
-# (`sb.poll()` returns `None` while it's running, i.e. not finished).
+# crashed, or the Tunnel is flaky. To tell them apart, check the Sandbox itself with
+# `sb.status()`.
 def is_healthy(url: str) -> bool:
     """Check if a Sandbox is healthy by verifying the server responds to requests."""
     import requests

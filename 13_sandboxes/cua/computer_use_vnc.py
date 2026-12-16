@@ -354,16 +354,16 @@ async def session_status(sandbox_id: str):
         raise fastapi.HTTPException(404, "Session not found.")
     sandbox = modal.Sandbox.from_id(sandbox_id)
     try:
-        returncode = await sandbox.poll.aio()
+        status = await sandbox.status.aio()
     except modal.exception.NotFoundError as exc:
         raise fastapi.HTTPException(404, "Session not found.") from exc
 
-    if returncode is None:
+    if status.state != modal.types.SandboxState.TERMINATED:
         return {"state": "running"}
     stdout = await sandbox.stdout.read.aio()
     stderr = await sandbox.stderr.read.aio()
 
-    if returncode == 0:
+    if not status.terminated_with_error:
         result = None
         for line in reversed(stdout.splitlines()):
             if line.startswith(RESULT_PREFIX):
@@ -375,7 +375,7 @@ async def session_status(sandbox_id: str):
     message = (stderr or stdout).strip()[-4000:]
     return {
         "state": "failed",
-        "result": message or f"Agent exited with code {returncode}.",
+        "result": message or f"Agent stopped: {status.termination_reason_name}.",
     }
 
 
