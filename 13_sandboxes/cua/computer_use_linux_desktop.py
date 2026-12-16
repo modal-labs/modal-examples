@@ -196,7 +196,7 @@ def drag(sandbox: modal.Sandbox, x1: int, y1: int, x2: int, y2: int):
 
 def type_text(sandbox: modal.Sandbox, text: str):
     """Type text into the window that has keyboard focus."""
-    run(sandbox, "xdotool", "type", "--delay", 12, "--", text)
+    run(sandbox, "xdotool", "type", "--delay", 1, "--", text)
 
 
 def press_key(sandbox: modal.Sandbox, key: str):
@@ -230,16 +230,16 @@ def scripted_demo(sandbox: modal.Sandbox) -> bytes:
 # ## Show the screen to a multimodal LLM
 
 # The agent needs a model that can read a screenshot.
-# We use [Qwen4 35B A3B](https://modal.com/library/qwen/qwen4-35b-a3b)
+# We use [DeepSeek V4.1 Flash 1214 Fast](https://modal.com/library/deepseek/deepseek-v4-1-flash-1214-fast)
 # via a Model API.
-# A screenshot is about a thousand tokens, so a run of this example
+# A screenshot is about 500 tokens. A typical run of the default task
 # costs less than a cent.
 #
 # A Model API lives in an Environment until you stop it,
 # so the first run of this example creates one and later runs reuse it.
 
-MODEL = "Qwen/Qwen4-35B-A3B"
-ENDPOINT_NAME = "example-qwen4-35b-a3b"
+MODEL = "deepseek-ai/DeepSeek-V4.1-Flash-1214-Fast"
+ENDPOINT_NAME = "example-deepseek-v4-1-flash-1214-fast"
 
 
 def create_endpoint_if_missing():
@@ -397,7 +397,7 @@ def run_agent(sandbox_id: str, task: str, max_steps: int = 50) -> str:
         except Exception as error:  # tell the model, so it can try something else
             result = f"error: {error!r}"
         notes.append(f"{step}. {thought} -> {action}({arguments}): {result}")
-        time.sleep(2)  # give the screen a moment to change
+        time.sleep(0.25)  # give the screen a moment to change
     return "Ran out of steps."
 
 
@@ -463,5 +463,5 @@ def main(task: str = TASK):
 # token and stays so the next run can reuse it. Stop it when you are done:
 #
 # ```bash
-# modal endpoint stop example-qwen4-35b-a3b
+# modal endpoint stop example-deepseek-v4-1-flash-1214-fast
 # ```
