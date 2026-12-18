@@ -1,7 +1,3 @@
-# ---
-# mypy: ignore-errors
-# ---
-
 # # Affinity routing for Modal Servers
 
 # This example demonstrates the usage and behavior of

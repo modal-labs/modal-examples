@@ -1,5 +1,6 @@
 # ---
 # cmd: ["modal", "run", "-m", "07_web.webrtc.webrtc_yolo_test"]
+# pytest: false
 # ---
 
 import asyncio

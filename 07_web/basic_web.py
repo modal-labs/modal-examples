@@ -209,9 +209,11 @@ def expensive_secret():
 # Modal's `fastapi_endpoint` decorator is opinionated and designed for relatively simple web applications --
 # one or a few independent Python functions that you want to expose to the web.
 
-# Three additional decorators allow you to serve more complex web applications with greater control:
+# Two additional decorators allow you to serve more complex web applications with greater control:
 # - [`asgi_app`](https://modal.com/docs/guide/webhooks#asgi) to serve applications compliant with the ASGI standard,
 # like [FastAPI](https://fastapi.tiangolo.com/)
 # - [`wsgi_app`](https://modal.com/docs/guide/webhooks#wsgi) to serve applications compliant with the WSGI standard,
 # like [Flask](https://flask.palletsprojects.com/)
-# - [`web_server`](https://modal.com/docs/guide/webhooks#non-asgi-web-servers) to serve any application that listens on a port
+
+# Finally, you can also run any applicaiton that listens on a TCP port with
+# [Modal `Server`s](https://modal.com/docs/guide/servers)

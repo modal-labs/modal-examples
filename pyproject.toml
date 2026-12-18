@@ -4,17 +4,6 @@ filterwarnings = [
     "error::modal.exception.DeprecationError",
     "ignore::DeprecationWarning:pytest.*:",
 ]
-addopts = "--ignore 07_web/webrtc/webrtc_yolo_test.py --ignore 06_gpu_and_ml/llm-serving/openai_compatible/load_test.py"
-
-[tool.mypy]
-ignore_missing_imports = true
-check_untyped_defs = true
-no_strict_optional = true
-
-# https://github.com/python/mypy/issues/10632
-[[tool.mypy.overrides]]
-module = "requests"
-ignore_missing_imports = true
 
 [tool.ruff]
 exclude = [".venv", "venv", "__pycache__"]

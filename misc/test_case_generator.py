@@ -1,5 +1,5 @@
 # ---
-# cmd: ["modal", "run", "-m", "13_sandboxes.test_case_generator"]
+# cmd: ["modal", "run", "-m", "misc.test_case_generator"]
 # args: ["--gh-owner", "modal-labs", "--gh-repo-name", "password-analyzer", "--gh-module-path", "src/password_strength", "--gh-tests-path", "tests", "--gh-branch", "main"]
 # ---
 

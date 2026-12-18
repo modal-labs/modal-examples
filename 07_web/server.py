@@ -1,7 +1,3 @@
-# ---
-# mypy: ignore-errors
-# ---
-
 # # Deploy HTTP Servers with ultra low latency on Modal
 
 # Modal offers a primitive for edge-deployed, low latency web services:

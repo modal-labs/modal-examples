@@ -1,7 +1,3 @@
-# ---
-# mypy: ignore-errors
-# ---
-
 # # Use Modal Dicts and Queues together
 
 # Modal Dicts and Queues store and communicate objects in distributed applications on Modal.

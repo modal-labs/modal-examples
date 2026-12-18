@@ -25,8 +25,8 @@ Modal and run in our cloud, spawning serverless containers on demand.
 
 ## Examples
 
-- [**`01_getting_started/`**](01_getting_started) through [**`14_clusters/`**](14_clusters) provide a guided tour through Modal's concepts and capabilities.
-- [**`misc/`**](/misc) contains uncategorized, miscellaneous examples.
+- [**`01_getting_started/`**](01_getting_started) through [**`11_clusters/`**](11_clusters) provide a guided tour through Modal's concepts and capabilities.
+- [**`misc/`**](misc/) contains uncategorized, miscellaneous examples.
 
 _These examples are continuously tested for correctness against Python **3.11**._
 

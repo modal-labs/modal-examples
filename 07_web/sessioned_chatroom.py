@@ -1,7 +1,3 @@
-# ---
-# mypy: ignore-errors
-# ---
-
 # # Build a sessioned chat room
 #
 # This example uses [Sticky Sessions](https://modal.com/docs/guide/sticky-sessions)

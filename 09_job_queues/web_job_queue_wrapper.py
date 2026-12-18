@@ -1,6 +1,5 @@
 # ---
 # cmd: ["modal", "run", "09_job_queues/web_job_queue_wrapper.py::test_polling"]
-# mypy: ignore-errors
 # ---
 
 # # Create a web wrapper for job queue, submission, polling, & results
