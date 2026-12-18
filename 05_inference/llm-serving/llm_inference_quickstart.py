@@ -21,15 +21,16 @@
 
 # To use a model through a Model API, you authenticate with a
 # [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth).
-# So the first step is to set one up.
-# Create a Proxy Token, allow it in the Environment you run this example in,
-# and export its ID and secret as environment variables:
+# Create a Proxy Token and export its ID and secret as environment variables.
 #
 # ```bash
 # modal workspace proxy-tokens create
-# modal workspace proxy-tokens allow wk-... <environment-name>
 # export MODAL_PROXY_TOKEN_ID=wk-... MODAL_PROXY_TOKEN_SECRET=ws-...
 # ```
+#
+# If your Workspace uses [RBAC](https://modal.com/docs/guide/rbac#proxy-tokens),
+# grant the token access to your Environment with
+# `modal workspace proxy-tokens allow "$MODAL_PROXY_TOKEN_ID" <environment-name>`.
 #
 # This example is a script that runs on your machine.
 # [`uv`](https://docs.astral.sh/uv/) installs its dependencies from the metadata below.
@@ -474,10 +475,13 @@ def main():
 # - **Move to dedicated capacity.** An [Endpoint](https://modal.com/docs/guide/endpoints)
 #   serves a model, or your own fine-tuned weights, on GPUs reserved for you,
 #   billed for compute instead of tokens.
-#   The client code in this example works unchanged. Only the URL is different.
+#   You can reuse the client code in this example with the Endpoint's
+#   base URL and model name.
 #   An Endpoint is a Modal App, so you can
 #   [view its generated source](https://modal.com/docs/guide/endpoints#view-the-generated-source)
 #   and copy it into your own App to customize the serving code.
+#   See [this example](https://modal.com/docs/examples/llm_endpoint)
+#   for more on creating and testing an Endpoint.
 
 # ## Clean up
 
