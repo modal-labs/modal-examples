@@ -47,25 +47,6 @@ def fastapi_app():
     return web_app
 
 
-# This `hook` Web Function calls *another* Modal Function,
-# and it just works!
-
-
-@app.function()
-def sync_fake_video_streamer():
-    for i in range(10):
-        yield f"frame {i}: some data\n".encode()
-        time.sleep(1)
-
-
-@app.function()
-@modal.fastapi_endpoint()
-def hook():
-    return StreamingResponse(
-        sync_fake_video_streamer.remote_gen(), media_type="text/event-stream"
-    )
-
-
 # This `mapped` Web Function does a parallel `.map` on a simple
 # Modal Function. Using `.starmap` also would work in the same fashion.
 
