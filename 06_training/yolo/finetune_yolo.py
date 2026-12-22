@@ -22,6 +22,7 @@
 
 # ## Set up the environment
 
+import queue
 import warnings
 from dataclasses import dataclass
 from datetime import datetime
@@ -185,7 +186,7 @@ def read_image(image_path: str):
 
 # We use the `@enter` feature of [`modal.Cls`](https://modal.com/docs/guide/lifecycle-functions)
 # to load the model only once on container start and reuse it for future inferences.
-# We use a generator to stream images to the model.
+# We pass a [`modal.Queue`](https://modal.com/docs/guide/dicts-and-queues) to stream per-image detection counts back as they complete.
 
 
 @app.cls(gpu="a10g")
@@ -216,7 +217,12 @@ class Inference:
         # you can view the output file via the Volumes UI in the Modal dashboard -- https://modal.com/storage
 
     @modal.method()
-    def streaming_count(self, batch_dir: str, threshold: float | None = None):
+    def streaming_count(
+        self,
+        batch_dir: str,
+        progress: modal.Queue,
+        threshold: float | None = None,
+    ):
         """Counts the number of objects in a directory of images.
 
         Intended as a demonstration of high-throughput streaming inference."""
@@ -236,14 +242,13 @@ class Inference:
                 verbose=False,
             )
             completed += 1
-            for res in results:
-                for conf in res.boxes.conf:
-                    if threshold is None:
-                        yield 1
-                        continue
-                    if conf.item() >= threshold:
-                        yield 1
-            yield 0
+            detections = sum(
+                1
+                for res in results
+                for conf in res.boxes.conf
+                if threshold is None or conf.item() >= threshold
+            )
+            progress.put(detections)
 
         elapsed_seconds = (time.monotonic_ns() - start) / 1e9
         print(
@@ -330,13 +335,29 @@ def main(quick_check: bool = True, inference_only: bool = False):
         # streaming inference on images from the test set
         print(f"{model_id}: Streaming inferences on all images in the test set...")
         count = 0
-        for detection in inference.streaming_count.remote_gen(
-            batch_dir=f"{volume_path}/dataset/{dataset.id}/test/images"
-        ):
-            if detection:
-                print(f"{dataset.target_class}", end="")
-                count += 1
-            else:
+        with modal.Queue.ephemeral() as progress:
+            call = inference.streaming_count.spawn(
+                batch_dir=f"{volume_path}/dataset/{dataset.id}/test/images",
+                progress=progress,
+            )
+            finished = False
+            while True:
+                try:
+                    detections = progress.get(
+                        block=not finished, timeout=None if finished else 1
+                    )
+                except queue.Empty:
+                    try:
+                        call.get(timeout=0)
+                        finished = True
+                    except TimeoutError:
+                        pass
+                    continue
+                if detections is None:
+                    break
+                if detections:
+                    print(dataset.target_class * detections, end="")
+                    count += detections
                 print("🎞️", end="", flush=True)
         print(f"\n{model_id}: Counted {count} {dataset.target_class}s!")
 
