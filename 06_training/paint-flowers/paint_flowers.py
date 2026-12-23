@@ -42,6 +42,19 @@
 # tools like [`uv`](https://docs.astral.sh/uv/) can automatically install these
 # dependencies.
 #
+# Requests to the judge Endpoint require a
+# [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth).
+# Create one and save it with `modal-dojo set-proxy-auth`:
+#
+# ```shell
+# modal workspace proxy-tokens create
+# modal-dojo set-proxy-auth
+# ```
+#
+# If your Workspace uses [RBAC](https://modal.com/docs/guide/rbac#proxy-tokens),
+# grant the token access to your Environment with
+# `modal workspace proxy-tokens allow wk-... <environment-name>`.
+#
 # /// script
 # requires-python = ">=3.12"
 # dependencies = [
@@ -157,7 +170,7 @@ def deploy_judge():
     print("deploying judges...")
     judge = Endpoint.launch(
         Qwen3_6_27B(),
-        unauthenticated=True,
+        endpoint_name="example-paint-flowers-judge",
         recreate_if_existing=True,
     )
     launch_hpsv3()

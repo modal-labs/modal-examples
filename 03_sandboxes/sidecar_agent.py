@@ -19,6 +19,20 @@
 #
 # Here, the agent is asked to debug an invalid Python file.
 #
+# Requests to the Endpoint require a
+# [Proxy Token](https://modal.com/docs/guide/webhook-proxy-auth).
+# Create one and store it in a Modal [Secret](https://modal.com/docs/guide/secrets):
+#
+# ```bash
+# modal workspace proxy-tokens create
+# modal secret create example-proxy-token \
+#   MODAL_PROXY_TOKEN_ID=wk-... MODAL_PROXY_TOKEN_SECRET=ws-...
+# ```
+#
+# If your Workspace uses [RBAC](https://modal.com/docs/guide/rbac#proxy-tokens),
+# grant the token access to your Environment with
+# `modal workspace proxy-tokens allow wk-... <environment-name>`.
+#
 # Run the example with:
 #
 # ```bash
@@ -30,7 +44,6 @@ import json
 import subprocess
 import sys
 import time
-import urllib.request
 from urllib.parse import urlparse
 
 import modal
@@ -48,6 +61,10 @@ MINUTES = 60  # seconds
 ENDPOINT_NAME = "example-sidecar-agent"
 ENDPOINT_MODEL = "Qwen/Qwen3.6-27B-FP8"
 endpoint_server = modal.Server.from_name(f"ep-{ENDPOINT_NAME}", "Server")
+proxy_token_secret = modal.Secret.from_name(
+    "example-proxy-token",
+    required_keys=["MODAL_PROXY_TOKEN_ID", "MODAL_PROXY_TOKEN_SECRET"],
+)
 
 
 def create_endpoint_if_missing() -> None:
@@ -65,30 +82,20 @@ def create_endpoint_if_missing() -> None:
             ENDPOINT_NAME,
             "--model",
             ENDPOINT_MODEL,
-            "--unauthenticated",
         ],
         check=True,
     )
 
 
-def get_endpoint_model_name(url: str) -> str | None:
-    try:
-        with urllib.request.urlopen(f"{url}/v1/models", timeout=5) as response:
-            model_name = json.load(response)["data"][0]["id"]
-        return model_name if isinstance(model_name, str) and model_name else None
-    except Exception:
-        return None
-
-
-def wait_for_endpoint() -> tuple[str, str]:
+def wait_for_endpoint_url() -> str:
     deadline = time.monotonic() + 10 * MINUTES
     while True:
         try:
             url = endpoint_server.get_url()
         except modal.exception.NotFoundError:
             url = None
-        if url and (model_name := get_endpoint_model_name(url)):
-            return url, model_name
+        if url:
+            return url
         if time.monotonic() >= deadline:
             raise TimeoutError(f"Timed out waiting for Endpoint {ENDPOINT_NAME!r}.")
         time.sleep(1)
@@ -159,10 +166,15 @@ uvicorn.run(server, host="0.0.0.0", port=8080)
 AGENT = r"""
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 
 BASE_URL = os.environ["ENDPOINT_BASE_URL"].rstrip("/")
-MODEL = os.environ["ENDPOINT_MODEL"]
+PROXY_TOKEN = (
+    f"{os.environ['MODAL_PROXY_TOKEN_ID']}.{os.environ['MODAL_PROXY_TOKEN_SECRET']}"
+)
+AUTH_HEADER = {"Authorization": f"Bearer {PROXY_TOKEN}"}
 
 TOOL = {
     "type": "function",
@@ -192,6 +204,22 @@ def execute(command):
         return json.load(response)
 
 
+def wait_for_model():
+    request = urllib.request.Request(f"{BASE_URL}/v1/models", headers=AUTH_HEADER)
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                return json.load(response)["data"][0]["id"]
+        except urllib.error.HTTPError as error:
+            if error.code in (401, 403):
+                raise PermissionError("The Endpoint rejected the Proxy Token.")
+        except urllib.error.URLError:
+            pass
+        time.sleep(2)
+    raise TimeoutError("The Endpoint is not ready.")
+
+
 def chat(messages):
     request = urllib.request.Request(
         f"{BASE_URL}/v1/chat/completions",
@@ -203,7 +231,7 @@ def chat(messages):
                 "max_tokens": 2048,
             }
         ).encode(),
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", **AUTH_HEADER},
     )
     with urllib.request.urlopen(request, timeout=120) as response:
         choice = json.load(response)["choices"][0]
@@ -252,6 +280,7 @@ def run_agent():
     raise RuntimeError("Agent did not finish within six model requests")
 
 
+MODEL = wait_for_model()
 run_agent()
 """
 
@@ -266,7 +295,7 @@ run_agent()
 
 def main():
     create_endpoint_if_missing()
-    endpoint_url, endpoint_model_name = wait_for_endpoint()
+    endpoint_url = wait_for_endpoint_url()
 
     worker_image = modal.Image.debian_slim(python_version="3.12").uv_pip_install(
         "fastapi[standard]==0.139.2"
@@ -285,7 +314,7 @@ def main():
             outbound_policy=modal.OutboundPolicy(
                 routes=[modal.OutboundRoute.any().block()]
             ),
-            timeout=10 * MINUTES,
+            timeout=20 * MINUTES,
             readiness_probe=modal.Probe.with_tcp(8080),
         )
 
@@ -304,10 +333,8 @@ def main():
             "infinity",
             name="agent",
             image=agent_image,
-            env={
-                "ENDPOINT_BASE_URL": endpoint_url,
-                "ENDPOINT_MODEL": endpoint_model_name,
-            },
+            env={"ENDPOINT_BASE_URL": endpoint_url},
+            secrets=[proxy_token_secret],
             outbound_domain_allowlist=[urlparse(endpoint_url).hostname],
         )
 
@@ -316,7 +343,9 @@ def main():
             "-c",
             "import os\n"
             "from pathlib import Path\n"
-            "assert 'ENDPOINT_BASE_URL' not in os.environ\n",
+            "assert 'ENDPOINT_BASE_URL' not in os.environ\n"
+            "assert 'MODAL_PROXY_TOKEN_ID' not in os.environ\n"
+            "assert 'MODAL_PROXY_TOKEN_SECRET' not in os.environ\n",
         )
         if check.wait() != 0:
             raise RuntimeError(check.stderr.read())
