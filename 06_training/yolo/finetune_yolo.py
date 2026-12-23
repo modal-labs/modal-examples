@@ -340,21 +340,20 @@ def main(quick_check: bool = True, inference_only: bool = False):
                 batch_dir=f"{volume_path}/dataset/{dataset.id}/test/images",
                 progress=progress,
             )
-            finished = False
             while True:
                 try:
-                    detections = progress.get(
-                        block=not finished, timeout=None if finished else 1
-                    )
+                    detections = progress.get(timeout=1)
                 except queue.Empty:
                     try:
                         call.get(timeout=0)
-                        finished = True
+                        break
                     except TimeoutError:
-                        pass
-                    continue
-                if detections is None:
-                    break
+                        continue
+                if detections:
+                    print(dataset.target_class * detections, end="")
+                    count += detections
+                print("🎞️", end="", flush=True)
+            while (detections := progress.get(block=False)) is not None:
                 if detections:
                     print(dataset.target_class * detections, end="")
                     count += detections
