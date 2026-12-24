@@ -5,7 +5,7 @@
 # [Modal Servers](https://modal.com/docs/guide/servers) with a basic routing test.
 
 # For a gentler introduction to Modal Servers,
-# see [this example](https://modal.com/docs/examples/server).
+# see [this example](https://modal.com/docs/examples/basic_servers).
 # For the use of Modal HTTP Servers for LLM inference,
 # see [this example](https://modal.com/docs/examples/sglang_low_latency).
 
