@@ -31,7 +31,7 @@
 # and store it in a Modal [Secret](https://modal.com/docs/guide/secrets):
 #
 # ```bash
-# modal workspace proxy-tokens create
+# modal workspace proxy-tokens create --name example-computer-use-token
 # modal workspace proxy-tokens allow wk-... <environment-name>
 # modal secret create example-proxy-token \
 #   MODAL_PROXY_TOKEN_ID=wk-... MODAL_PROXY_TOKEN_SECRET=ws-...

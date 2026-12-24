@@ -67,7 +67,7 @@ from urllib.parse import urlparse
 # Sidecar, so the untrusted code running in the Sandbox can never see them:
 #
 # ```shell
-# modal workspace proxy-tokens create
+# modal workspace proxy-tokens create --name example-harbor-token
 # modal workspace proxy-tokens allow <token-id> main
 # modal secret create example-proxy-token \
 #   MODAL_PROXY_TOKEN_ID=<token-id> MODAL_PROXY_TOKEN_SECRET=<token-secret>

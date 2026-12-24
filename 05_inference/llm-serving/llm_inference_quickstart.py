@@ -24,7 +24,7 @@
 # Create a Proxy Token and export its ID and secret as environment variables.
 #
 # ```bash
-# modal workspace proxy-tokens create
+# modal workspace proxy-tokens create --name example-inference-token
 # export MODAL_PROXY_TOKEN_ID=wk-... MODAL_PROXY_TOKEN_SECRET=ws-...
 # ```
 #
