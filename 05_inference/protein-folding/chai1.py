@@ -68,6 +68,7 @@ def main(
     print("🧬 checking inference dependencies")
     download_inference_dependencies.remote(force=force_redownload)
 
+    use_precomputed_msas = fasta_file is None and inference_config_file is None
     if fasta_file is None:
         fasta_file = here / "data" / "chai1_default_input.fasta"
     print(f"🧬 running Chai inference on {fasta_file}")
@@ -77,6 +78,9 @@ def main(
         inference_config_file = here / "data" / "chai1_default_inference.json"
     print(f"🧬 loading Chai inference config from {inference_config_file}")
     inference_config = json.loads(Path(inference_config_file).read_text())
+    if use_precomputed_msas:
+        inference_config["use_msa_server"] = False
+        inference_config["msa_directory"] = Path("/msas")
 
     if run_id is None:
         run_id = hashlib.sha256(uuid4().bytes).hexdigest()[:8]  # short id
@@ -145,6 +149,7 @@ image = image.env(  # update the environment variables in the image to...
         "HF_XET_HIGH_PERFORMANCE": "1",  # speed up downloads
     }
 )
+image = image.add_local_dir(here / "data" / "chai1_default_msas", "/msas")
 
 # ## Storing Chai-1 outputs on Modal Volumes
 
