@@ -43,8 +43,8 @@ MINUTES = 60  # seconds
 # Function that checks the `Authorization` header against a value stored in a
 # Modal [Secret](https://modal.com/docs/guide/secrets).
 
-# Note that this is not a tutorial on web security. This is not a production
-# grade authorization scheme, please don't treat it as such.
+# Note that this is not a tutorial on web security. This is not a
+# production-grade authorization scheme, please don't treat it as such.
 
 SECRET_NAME = "example-outbound-policy-api-key"
 API_KEY = "hunter2"

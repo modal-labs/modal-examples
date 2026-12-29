@@ -19,7 +19,7 @@
 # Note that requests are not _guaranteed_ to be routed to the same replica,
 # and so this form of affinity routing should not be relied on for logical correctness.
 # Instead, this affinity routing is intended to be used as a performance optimization,
-# as in KV cacheing for [Transformer LLM inference](https://modal.com/docs/examples/sglang_low_latency).
+# as in KV caching for [Transformer LLM inference](https://modal.com/docs/examples/sglang_low_latency).
 
 # ## Define the Modal Server
 
@@ -59,7 +59,7 @@ image = modal.Image.debian_slim().uv_pip_install("fastapi[standard]==0.115.4")
 
 # Modal Servers have [lifecycles](https://modal.com/docs/guide/lifecycle-functions)
 # which are defined by the `modal.enter` and `modal.exit` decorators.
-# The `modal.enter`-decorated method method starts a process or thread that listens on the provided `port`.
+# The `modal.enter`-decorated method starts a process or thread that listens on the provided `port`.
 # Here, we spin up a simple FastAPI server that returns the
 # [identity of the replica within Modal](https://modal.com/docs/guide/environment_variables)
 # and run it with `uvicorn`.

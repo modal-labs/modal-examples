@@ -95,15 +95,15 @@
 # ## Add dependencies
 
 # In the code above we make use of the Python standard library `urllib` library.
-# This works great for static web pages, but many pages these days use javascript
+# This works great for static web pages, but many pages these days use JavaScript
 # to dynamically load content, which wouldn't appear in the loaded html file.
 # Let's use the [Playwright](https://playwright.dev/python/docs/intro) package to
-# instead launch a headless Chromium browser which can interpret any javascript
+# instead launch a headless Chromium browser which can interpret any JavaScript
 # that might be on the page.
 
 # We can pass [custom container images](/docs/guide/images) (defined using
 # [`modal.Image`](/docs/reference/modal.Image)) to the `@app.function()`
-# decorator. We'll make use of the `modal.Image.debian_slim` pre-bundled Image add
+# decorator. We'll make use of the `modal.Image.debian_slim` pre-bundled Image and add
 # the shell commands to install Playwright and its dependencies:
 
 import modal
@@ -200,7 +200,7 @@ async def get_links(cur_url: str) -> list[str]:
 #             print(link)
 # ```
 
-# To deploy App permanently, run the command
+# To deploy the App permanently, run the command
 
 # ```
 # modal deploy webscraper.py
@@ -308,6 +308,6 @@ def main():
 
 # We have shown how you can use Modal to develop distributed Python data
 # applications using custom containers. Through simple constructs we were able to
-# add parallel execution. With the change of a single line of code were were able
+# add parallel execution. With the change of a single line of code, we were able
 # to go from experimental development code to a deployed application. We hope
 # this overview gives you a glimpse of what you are able to build using Modal.

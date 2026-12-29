@@ -1,5 +1,5 @@
 # ---
-# cmd: ["modal", "run", "-m", "07_web.webrtc.webrtc_yolo_test"]
+# cmd: ["modal", "run", "--name", "example-webrtc-yolo-test", "-m", "07_web.webrtc.webrtc_yolo_test"]
 # pytest: false
 # ---
 
@@ -37,7 +37,7 @@ def test():
 # Because our test will require Python dependencies outside the standard library,
 # we'll run the test itself in a container on Modal.
 # There are some details in here regarding the use of `aiortc`'s `MediaPlayer` and `MediaRecorder` classes that we won't cover here.
-# Just know that these are `aiortc` specific classes - not a WebRTC thing.
+# Just know that these are `aiortc`-specific classes - not a WebRTC thing.
 
 # That said, using these classes does require us to manually `start` and `stop` streams.
 # We wait until the peer is `connected`, then start the recorder. We stop via the

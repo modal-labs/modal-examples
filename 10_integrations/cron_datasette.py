@@ -11,7 +11,7 @@
 
 # * [Scheduled Functions](https://modal.com/docs/guide/cron): the underlying dataset is refreshed daily, so we schedule a function to run daily.
 
-# * [Web Functions](https://modal.com/docs/guide/webhooks): exposes the Datasette application for web browser interaction and API requests.
+# * [Web Functions](https://modal.com/docs/guide/webhooks): expose the Datasette application for web browser interaction and API requests.
 
 # ## Basic setup
 
@@ -366,7 +366,7 @@ def ui():
 
 # ## Publishing to the web
 
-# Run this script using `modal run cron_datasette.py` and it will create the database under 5 minutes!
+# Run this script using `modal run cron_datasette.py` and it will create the database in under 5 minutes!
 
 # If you would like to force a refresh of the dataset, you can use:
 

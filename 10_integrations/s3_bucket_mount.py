@@ -78,7 +78,7 @@ def download_data(year: int, month: int) -> str:
             with requests.get(url, stream=True) as r:
                 r.raise_for_status()
                 print(f"downloading => {s3_path}")
-                # It looks like we writing locally, but this is actually writing to S3!
+                # It looks like we're writing locally, but this is actually writing to S3!
                 with open(s3_path, "wb") as file:
                     for chunk in r.iter_content(chunk_size=8192):
                         file.write(chunk)

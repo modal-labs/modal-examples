@@ -4,7 +4,7 @@
 # lets you override the resource configuration of a
 # Modal [Cls](https://modal.com/docs/guide/lifecycle-functions) at runtime.
 # This is useful when the same code needs to run
-# with different resource allocations -- say, with a GPU or with out,
+# with different resource allocations -- say, with a GPU or without,
 # or with a large [warm pool of containers](https://modal.com/docs/guide/cold-start)
 # -- at different times -- say, when iterating on code and when in production.
 

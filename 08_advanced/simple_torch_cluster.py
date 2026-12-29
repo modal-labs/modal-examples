@@ -56,14 +56,14 @@ GPU_CONFIG = f"A10G:{N_GPU}"
 # sending messages between nodes in our cluster.
 # Since we are running on GPUs, we use the
 # [NVIDIA Collective Communications Library](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html)
-# (`nccl`, pronounced "nickle").
+# (`nccl`, pronounced "nickel").
 
 # This is part of `torch.distributed` configuration --
 # Modal handles the networking infrastructure but not the communication protocol.
 
 backend = "nccl"  # or "gloo" on CPU, see https://pytorch.org/docs/stable/distributed.html#which-backend-to-use
 
-# This cluster configurations is nice for testing, but typically
+# This cluster configuration is nice for testing, but typically
 # you'll want to run a cluster with the maximum number of GPUs per container --
 # 8 if you're running on H100s, the beefiest GPUs we offer on Modal.
 
@@ -72,7 +72,7 @@ backend = "nccl"  # or "gloo" on CPU, see https://pytorch.org/docs/stable/distri
 # Our Modal Function is merely a 'launcher' that sets up the distributed
 # cluster environment and then calls `torch.distributed.run`,
 # the underlying Python code exposed by the [`torchrun`](https://pytorch.org/docs/stable/elastic/run.html)
-# command line tool.
+# command-line tool.
 
 # So executing this distributed job is easy! Just run
 

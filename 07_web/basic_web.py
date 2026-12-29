@@ -215,5 +215,5 @@ def expensive_secret():
 # - [`wsgi_app`](https://modal.com/docs/guide/webhooks#wsgi) to serve applications compliant with the WSGI standard,
 # like [Flask](https://flask.palletsprojects.com/)
 
-# Finally, you can also run any applicaiton that listens on a TCP port with
+# Finally, you can also run any application that listens on a TCP port with
 # [Modal `Server`s](https://modal.com/docs/guide/servers)

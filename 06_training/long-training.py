@@ -115,7 +115,7 @@ volumes = {volume_path: volume}
 retries = modal.Retries(initial_delay=0.0, max_retries=10)
 
 # Timeouts on Modal are set in seconds, with a minimum of 10 seconds and a maximum of 24 hours.
-# When running training jobs that last up to week, we'd set that timeout to 24 hours,
+# When running training jobs that last up to a week, we'd set that timeout to 24 hours,
 # which would give our training job a maximum of 10 days to complete before we'd need to manually restart.
 
 # For this example, we'll set it to 30 seconds. When running the example, you should observe a few interruptions.
@@ -124,7 +124,7 @@ timeout = 30  # seconds
 
 # Now, we put all of this together by wrapping `train` and decorating it
 # with `app.function` to add all the infrastructure. We add the `single_use_containers` flag to ensure that our retries
-# will always kickoff in a fresh container.
+# will always kick off in a fresh container.
 
 
 @app.function(
@@ -154,7 +154,7 @@ def main(experiment: Optional[str] = None):
     train_interruptible.spawn(experiment).get()
 
 
-# It's important to use `.spawn(...).get()` because `.remote` created Function Calls
+# It's important to use `.spawn(...).get()` because `.remote`-created Function Calls
 # expire after 24 hours.
 
 # You can run this with

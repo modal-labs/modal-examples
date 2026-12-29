@@ -37,7 +37,7 @@ class MultiHeadFast(nn.Module):
         )
         self.head_dropout = nn.Dropout(hparams.dropout)
 
-        # Multi Head operaitons
+        # Multi Head operations
         self.proj = nn.Linear(input_size, input_size)
         self.out_dropout = nn.Dropout(hparams.dropout)
 
@@ -71,7 +71,7 @@ class MultiHeadFast(nn.Module):
 
 
 class MLP(nn.Module):
-    """Multi-Layer Perception (last ff ops of each block)."""
+    """Multi-Layer Perceptron (last ff ops of each block)."""
 
     def __init__(self, hparams, input_size):
         super().__init__()

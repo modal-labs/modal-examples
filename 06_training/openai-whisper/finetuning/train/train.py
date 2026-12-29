@@ -147,7 +147,7 @@ def train(
             )
 
             # if bos token is appended in previous tokenization step,
-            # cut bos token here as it's append later anyways
+            # cut bos token here as it's appended later anyways
             if (labels[:, 0] == self.decoder_start_token_id).all().cpu().item():
                 labels = labels[:, 1:]
 
@@ -383,7 +383,7 @@ def train(
     )
 
     # for large datasets it is advised to run the preprocessing on a
-    # single machine first with `args.preprocessing_only` since there will mostly likely
+    # single machine first with `args.preprocessing_only` since there will most likely
     # be a timeout when running the script in distributed mode.
     # In a second step `args.preprocessing_only` can then be set to `False` to load the
     # cached dataset

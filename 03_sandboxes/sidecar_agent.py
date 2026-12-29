@@ -287,7 +287,7 @@ run_agent()
 # ## Start the Sandbox and Sidecar
 #
 # We'll start the Endpoint, write the workspace files into the Sandbox, then
-# starts the agent in an attached Sidecar.
+# start the agent in an attached Sidecar.
 #
 # Note that Sidecars require a pre-built [Image](https://modal.com/docs/guide/images), so
 # the agent image is built before the Sidecar starts.

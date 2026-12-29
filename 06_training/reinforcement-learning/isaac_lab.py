@@ -11,7 +11,7 @@
 # [Anymal-D](https://www.anybotics.com/robotics/anymal), a quadruped robot, to obey a velocity command and walk over
 # rough terrain. We train on a multi-GPU [Modal Function](https://modal.com/docs/guide/gpu) and save two videos to a
 # [Volume](https://modal.com/docs/guide/volumes): the policy at iteration 91 beside NVIDIA's pretrained policy, and
-# the policy progression accross three checkpoints.
+# the policy progression across three checkpoints.
 #
 # <video controls autoplay loop muted playsinline>
 # <source src="https://modal-cdn.com/cdnbot/anymal_d_final_vs_pretrainedkzl0jszc_b3c20fef.mp4" type="video/mp4">

@@ -62,8 +62,8 @@ def connect_to_machine():
 
 
 # Run this script with `modal run modal_tailscale.py`. You will see Tailscale logs
-# when the container start indicating that you were able to login successfully and
-# that the proxies (SOCKS5 and HTTP) have created been successfully. You will also
+# when the container starts, indicating that you were able to log in successfully and
+# that the proxies (SOCKS5 and HTTP) have been created successfully. You will also
 # be able to see Modal containers in your Tailscale dashboard in the "Machines" tab.
 # Every new container launched will show up as a new "machine". Containers are
 # individually addressable using their Tailscale name or IP address.

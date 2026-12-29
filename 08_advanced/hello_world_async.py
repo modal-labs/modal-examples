@@ -42,7 +42,7 @@ async def run_async():
 
     # Parallel map.
     total = 0
-    # Call .map asynchronously using using f.map.aio(...)
+    # Call .map asynchronously using f.map.aio(...)
     async for ret in f.map.aio(range(20)):
         total += ret
 

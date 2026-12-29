@@ -5,7 +5,7 @@
 # # Build your own data warehouse with DuckDB, DBT, and Modal
 
 # This example contains a minimal but capable [data warehouse](https://en.wikipedia.org/wiki/Data_warehouse).
-# It's comprised of the following:
+# It consists of the following:
 
 # - [DuckDB](https://duckdb.org) as the warehouse's [OLAP](https://en.wikipedia.org/wiki/Online_analytical_processing) database engine
 
@@ -88,7 +88,7 @@ s3_secret = modal.Secret.from_name(
 # with permission to create S3 buckets and read & write data from them.
 
 # The policy required for this example is the following.
-# Not that you *must* update the bucket name listed in the policy to your
+# Note that you *must* update the bucket name listed in the policy to your
 # own bucket name.
 
 # ```json

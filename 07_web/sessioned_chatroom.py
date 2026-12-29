@@ -2,7 +2,7 @@
 #
 # This example uses [Sticky Sessions](https://modal.com/docs/guide/sticky-sessions)
 # to create a chat room where every client within the same session is routed to the same container.
-# As a result, messages are broadcast to all clients part of that session.
+# As a result, messages are broadcast to all clients that are part of that session.
 #
 # Deploy the Server before starting or connecting to a session:
 #

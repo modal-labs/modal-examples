@@ -366,7 +366,7 @@ def main(test: bool = False):
 # modal run fine_tune_asr.py
 # ```
 
-# Arguments passed to this function are turned in to CLI arguments automagically. For
+# Arguments passed to this function are turned into CLI arguments automagically. For
 # example, adding `--test` will run a single step of training for end-to-end testing.
 
 # ```bash

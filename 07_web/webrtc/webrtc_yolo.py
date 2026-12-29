@@ -43,7 +43,7 @@
 
 # Obviously there’s more going on under the hood.
 # If you want to get into the details, we recommend checking out the [RFCs](https://www.rfc-editor.org/rfc/rfc8825) or a [more-thorough explainer](https://webrtcforthecurious.com/).
-# In this document, we'll focus on how to architect a WebRTC application where one or more peer is running on Modal's serverless cloud infrastructure.
+# In this document, we'll focus on how to architect a WebRTC application where one or more peers are running on Modal's serverless cloud infrastructure.
 
 # If you just want to quickly get started with WebRTC for a small internal service or a hack project, check out
 # [our FastRTC example](https://modal.com/docs/examples/fastrtc_flip_webcam) instead.
@@ -308,7 +308,7 @@ class ObjDet:
 # the GPU peer and exposes the same list on `GET /ice-servers` for the browser.
 
 # We'll also mount a frontend which uses the WebRTC JavaScript API to stream a peer's webcam from the browser.
-# The JavaScript and HTML files are alongside this example in the [Github repo](https://github.com/modal-labs/modal-examples/tree/main/07_web/webrtc/frontend).
+# The JavaScript and HTML files are alongside this example in the [GitHub repo](https://github.com/modal-labs/modal-examples/tree/main/07_web/webrtc/frontend).
 
 this_directory = Path(__file__).parent.resolve()
 server_image = (
