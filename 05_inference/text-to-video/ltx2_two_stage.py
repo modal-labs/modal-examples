@@ -38,7 +38,7 @@ from pathlib import Path
 import modal
 
 # We pin an LTX-2 commit and install its three subpackages.
-# Torch is installed, along with a Flash-Attention 3 (as a wheel)
+# Torch is installed, along with Flash-Attention 3 (as a wheel)
 # for faster inference on GPUs with the Hopper
 # [SM architecture](https://modal.com/gpu-glossary/device-hardware/streaming-multiprocessor-architecture).
 
@@ -69,7 +69,7 @@ image = (
 
 # ## Volumes
 
-# Model weights are cached to a Volume at HuggingFace's default cache path.
+# Model weights are cached to a Volume at Hugging Face's default cache path.
 # Generated videos are saved to a separate output Volume.
 
 model_volume = modal.Volume.from_name("ltx2-models", create_if_missing=True)

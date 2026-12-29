@@ -7,11 +7,11 @@
 # This example demonstrates how to deploy a text-to-speech (TTS) API using the open source model Chatterbox Turbo on Modal.
 
 # Chatterbox Turbo is a state-of-the-art TTS model that can generate natural, expressive speech that rivals proprietary models.
-# Prompts can include paralinguistic tags like `[chuckle]`, `[sigh]`, and `[gasp]`. Chatterbox also support voice cloning by passing
+# Prompts can include paralinguistic tags like `[chuckle]`, `[sigh]`, and `[gasp]`. Chatterbox also supports voice cloning by passing
 # a short (about 10 seconds) audio prompt of the target voice.
 #
 # Check out [Resemble AI's website](https://www.resemble.ai/) or
-# the [Chatterbox Github](https://github.com/resemble-ai/chatterbox) repo for more details.
+# the [Chatterbox GitHub](https://github.com/resemble-ai/chatterbox) repo for more details.
 
 # ## Setup
 
@@ -102,7 +102,7 @@ class Chatterbox:
         audio_bytes = self.generate.local(prompt)
 
         # Return the audio as a streaming response with appropriate MIME type.
-        # This allows for browsers to playback audio directly.
+        # This allows for browsers to play back audio directly.
         return StreamingResponse(
             io.BytesIO(audio_bytes),
             media_type="audio/wav",

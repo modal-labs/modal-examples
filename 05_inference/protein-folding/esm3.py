@@ -174,7 +174,7 @@ class Model:
 # The integration between our dashboard and our inference backend
 # is made simple by the Modal SDK:
 # because the definition of the `Model` class is available in the same Python
-# context as the defintion of the web UI,
+# context as the definition of the web UI,
 # we can instantiate an instance and call its methods with `.remote`.
 
 # The inference runs in a GPU-accelerated container with all of ESM3's
@@ -202,7 +202,7 @@ def run_esm(sequence: str) -> str:
 # visualizing and analyzing large-scale molecular data, including secondary structures
 # and residue-specific positions of proteins.
 
-# Second, we'll create links to lookup the metadata and structure of known
+# Second, we'll create links to look up the metadata and structure of known
 # proteins using the [Universal Protein Resource](https://www.uniprot.org/)
 # database from the UniProt consortium which is supported by the European
 # Bioinformatics Institute, the National Human Genome Research

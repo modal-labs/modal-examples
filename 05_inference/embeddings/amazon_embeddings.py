@@ -227,7 +227,7 @@ class TextEmbeddingsInference:
 # input. We will need to split each review into chunks that are under this limit.
 
 # The proper way to split text data is to use a tokenizer to ensure that any
-# single request is under the models token limit, and to overlap chunks to provide
+# single request is under the model's token limit, and to overlap chunks to provide
 # semantic context and preserve information. For the sake of this example, we're going
 # just to split by a set character length (`CHUNK_SIZE`).
 

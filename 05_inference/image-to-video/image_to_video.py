@@ -8,8 +8,8 @@
 # This example shows how to run [LTX-Video](https://huggingface.co/Lightricks/LTX-Video) on Modal
 # to generate videos from your local command line, via an API, and in a web UI.
 
-# Generating a 5 second video takes ~1 minute from cold start.
-# Once the container is warm, a 5 second video takes ~15 seconds.
+# Generating a 5-second video takes ~1 minute from cold start.
+# Once the container is warm, a 5-second video takes ~15 seconds.
 
 # Here is a sample we generated:
 
@@ -286,7 +286,7 @@ def entrypoint(
 # ## Generating videos in a web UI
 
 # Lastly, we add a simple front-end web UI (written in Alpine.js) for
-# our image to video backend.
+# our image-to-video backend.
 
 # This is also deployed when you run
 

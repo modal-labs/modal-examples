@@ -54,7 +54,7 @@ vllm_image = (
 # We also choose a [GPU](https://modal.com/docs/guide/gpu) to deploy our inference server onto.
 # We choose the [H100 GPU](https://modal.com/blog/introducing-h100),
 # which offers excellent price-performance
-# and supports 8bit floating point operations, which are the
+# and supports 8-bit floating point operations, which are the
 # lowest precision well-supported in the relevant [GPU kernels](https://modal.com/gpu-glossary/device-software/kernel)
 # across a variety of model architectures.
 
@@ -96,11 +96,11 @@ vllm_image = vllm_image.env(
 
 # Minimizing latency requires geographic co-location of clients and servers.
 
-# So for low latency LLM inference services on Modal, you must select a
+# So for low-latency LLM inference services on Modal, you must select a
 # [cloud region](https://modal.com/docs/guide/region-selection)
 # for both the GPU-accelerated containers running inference
 # and for the internal Modal proxies that forward requests to them
-# as part of defining a `app.server`.
+# as part of defining an `app.server`.
 
 # Here, we assume users are mostly in the northern half of the Americas
 # and select the `us-east` cloud region to serve them.
@@ -119,7 +119,7 @@ REGION = "us-east"
 # For production-scale LLM inference services, there are generally
 # enough requests to justify keeping at least one replica running at all times.
 # Having a "warm" or "live" replica reduces latency by skipping slow initialization work
-# that occurs when new replica boots up (a ["cold start"](https://modal.com/docs/guide/cold-start)).
+# that occurs when a new replica boots up (a ["cold start"](https://modal.com/docs/guide/cold-start)).
 # For LLM inference servers, that latency runs from seconds to minutes.
 
 # To ensure at least one container is always available,
@@ -138,7 +138,7 @@ MIN_CONTAINERS = 0  # set to 1 to ensure one replica is always ready
 # concurrent requests.
 
 # So we set a target for the number of inputs to run on a single container
-# with [`target_concurrency`](https://modal.com/docs/reference/modal.concurrent) parameter.
+# with the [`target_concurrency`](https://modal.com/docs/reference/modal.concurrent) parameter.
 
 TARGET_INPUTS = 20
 

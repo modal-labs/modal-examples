@@ -229,7 +229,7 @@ def main(
 
 # ### Improving the performance of our dummy test code
 
-# The `underutilize` demonstrates two common patterns that leads to unnecessarily low GPU utilization:
+# The `underutilize` Function demonstrates two common patterns that lead to unnecessarily low GPU utilization:
 # 1. Slowing down the issuance of work to the GPU
 # 2. Providing insufficient work for the GPU to complete
 
@@ -243,7 +243,7 @@ def main(
 # Increase the size of the matrix by a factor of 4 in each dimension (a factor of 16 total),
 # to increase the utilization without increasing the execution time.
 
-# This is an untuitive feature of GPU programming in general: much work is done concurrently
+# This is an unintuitive feature of GPU programming in general: much work is done concurrently
 # and bottlenecks are non-obvious, so sometimes more work can be done for free or on the cheap.
 # In a server for large generative models, this might mean producing multiple outputs per user
 # or handling multiple users at the same time is more economical than it at first seems!

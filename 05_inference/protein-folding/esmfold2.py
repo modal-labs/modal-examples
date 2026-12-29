@@ -97,7 +97,7 @@ esmfold2_image = esmfold2_image.env(
 
 # When we use the `@app.cls` decorator, we can define a method decorated with the [`@modal.enter()` lifecycle hook](https://modal.com/docs/guide/lifecycle-functions#modalenter).
 # This method will be run once when a new container starts.
-# The exeuction time of the `@modal.enter()` method is included in the container startup time, so it won't serve requests
+# The execution time of the `@modal.enter()` method is included in the container startup time, so it won't serve requests
 # until it's ready.
 
 # To enable remote execution, we decorate our `fold` method with `@modal.method()`. We'll demonstrate later how to call it using `fold.remote()`.

@@ -69,8 +69,8 @@ with image.imports():
 # [this guide](https://modal.com/docs/guide/cold-start). In particular, the Sortformer2.1 model
 # is amenable to GPU snapshots which can significantly reduce cold start times.
 
-# We also include two configurations. The low latency configuration is used for real-time diarization,
-# and the high latency configuration is used for non-real-time diarization with higher accuracy.
+# We also include two configurations. The low-latency configuration is used for real-time diarization,
+# and the high-latency configuration is used for non-real-time diarization with higher accuracy.
 
 # ## Using WebSockets to stream audio and diarization results
 

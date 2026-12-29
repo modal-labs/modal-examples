@@ -149,7 +149,7 @@ class CacheFeatureBufferer:
 
     def update(self, audio: np.ndarray) -> None:
         """
-        Update the sample anf feature buffers with the new frame
+        Update the sample and feature buffers with the new frame
         Args:
             frame (Frame): frame to update the buffer with
         """

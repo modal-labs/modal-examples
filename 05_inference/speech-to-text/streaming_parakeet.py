@@ -1,6 +1,6 @@
 # # Streaming audio transcription using Parakeet
 
-# This examples demonstrates the use of Parakeet ASR models for streaming speech-to-text on Modal.
+# This example demonstrates the use of Parakeet ASR models for streaming speech-to-text on Modal.
 
 # [Parakeet](https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/models.html#parakeet)
 # is the name of a family of ASR models built using [NVIDIA's NeMo Framework](https://docs.nvidia.com/nemo-framework/user-guide/latest/overview.html).
@@ -62,7 +62,7 @@ model_cache = modal.Volume.from_name("parakeet-model-cache", create_if_missing=T
 # The model runs remotely inside a container on Modal. We can define the environment
 # and install our Python dependencies in that container's [`Image`](https://modal.com/docs/guide/images).
 
-# For finicky setups like NeMO's, we recommend using the official NVIDIA CUDA Docker images from Docker Hub.
+# For finicky setups like NeMo's, we recommend using the official NVIDIA CUDA Docker images from Docker Hub.
 # You'll need to install Python and pip with the `add_python` option because the image
 # doesn't have these by default.
 

@@ -56,7 +56,7 @@ app = modal.App("example-segment-anything", image=image)
 
 # Next, we define the `Model` class that will handle SAM 2 operations for both image and video.
 
-# We use the `@modal.enter()` decorators here for optimization: it makes sure the initialization
+# We use the `@modal.enter()` decorator here for optimization: it makes sure the initialization
 # method runs only once, when a new container starts, instead of in the path of every call.
 # We'll also use a modal Volume to cache the model weights so that they don't need to be downloaded
 # repeatedly when we start new containers. For more on storing model weights on Modal, see
@@ -213,7 +213,7 @@ def main(
 
 # ## Helper functions for SAM 2 inference
 
-# Above, we used some helper functions to for some of the details, like breaking the video into frames.
+# Above, we used some helper functions for some of the details, like breaking the video into frames.
 # These are defined below.
 
 

@@ -20,7 +20,7 @@
 # We like to check out the [Form 4s](https://www.sec.gov/files/form4data.pdf),
 # which detail (legal) insider trading.
 
-# Using the Qwen 3 8B parameter LLM on this task,
+# Using the Qwen 3 8B-parameter LLM on this task,
 # which has inputs that average a few thousand tokens
 # and outputs that average a few hundred tokens,
 # we observe processing speeds of ~30,000 input tok/s
@@ -137,7 +137,7 @@ def rechunk(lists, size: int = 1_500):
 # In that case, we dump the `FunctionCall` IDs into the logs,
 # but you might also write them to an external store for later retrieval.
 
-# The `app.function` decorator below is all we need to set turn this Python function
+# The `app.function` decorator below is all we need to turn this Python function
 # into a remote Modal Function!
 
 
@@ -228,7 +228,7 @@ vllm_cache_vol = modal.Volume.from_name("vllm-cache", create_if_missing=True)
 # on different workloads.
 
 # First and foremost, you need to pick the hardware it will run on.
-# We'll be running a smaller model in 8bit floating point format.
+# We'll be running a smaller model in 8-bit floating point format.
 # Hopper and later GPUs have native support for this format.
 # To maximize throughput, we want to ensure our inference is
 # [compute-bound](https://modal.com/gpu-glossary/perf/compute-bound):
@@ -238,7 +238,7 @@ vllm_cache_vol = modal.Volume.from_name("vllm-cache", create_if_missing=True)
 # whose size is within an order of magnitude of the
 # [ridge point arithmetic intensity](https://modal.com/gpu-glossary/perf/roofline-model)
 # of the GPU for our floating point format, which is
-# [~600 for an H100 SXM Tensor Code on FP8 data](https://modal.com/gpu-glossary/perf/arithmetic-intensity).
+# [~600 for an H100 SXM Tensor Core on FP8 data](https://modal.com/gpu-glossary/perf/arithmetic-intensity).
 
 # A single H100 GPU has enough
 # [GPU RAM](https://modal.com/gpu-glossary/device-hardware/gpu-ram)
@@ -249,7 +249,7 @@ vllm_cache_vol = modal.Volume.from_name("vllm-cache", create_if_missing=True)
 
 GPU = "h100"
 
-# The dictionary of arguments below cover the knobs we found it
+# The dictionary of arguments below covers the knobs we found it
 # important to tune in this case. Specifically, we
 # set a maximum sequence length, based on the data,
 # to give the engine more hints about how to pack batches.
@@ -456,7 +456,7 @@ def _transform_filing_batch(raw_filing_paths: list[Path]) -> list[Filing | None]
 # an archive of daily filings going back over three decades.
 
 # We use the `requests` library to pull data from the API.
-# We'll be downloading large (maybe megabytes to few gigabytes)
+# We'll be downloading large (maybe megabytes to a few gigabytes)
 # files with low concurrency, so there's little benefit to running an asynchronous web client.
 
 scraper_image = modal.Image.debian_slim(python_version="3.13").uv_pip_install(
@@ -507,7 +507,7 @@ def extract(day: dt.date) -> str | None:
 
 # ## Addenda
 
-# The remainder of this code consists of utility functions and boiler plate used in the
+# The remainder of this code consists of utility functions and boilerplate used in the
 # main code above.
 
 # ### Utilities for transforming SEC Filings

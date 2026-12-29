@@ -91,7 +91,7 @@ class NeMoStreamingDiarizer:
                 self.cfg.model_path, map_location=self.cfg.device
             )
 
-        # Steaming mode setup
+        # Streaming mode setup
         diar_model.sortformer_modules.chunk_len = self.cfg.chunk_len
         diar_model.sortformer_modules.spkcache_len = self.cfg.spkcache_len
         diar_model.sortformer_modules.chunk_left_context = self.cfg.chunk_left_context

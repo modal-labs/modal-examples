@@ -19,9 +19,9 @@
 # 3. Take a step in sequence space that improves the score.
 # 4. Repeat.
 
-# In this example, we'll demonstrate how implement this process on Modal
+# In this example, we'll demonstrate how to implement this process on Modal
 # using [ESMFold2 and ESMC](https://biohub.ai/esm/protein/about), state-of-the-art models
-# developed at [Biohub](https://biohub.ai/) that can predict the stucture of biomolecular complexes.
+# developed at [Biohub](https://biohub.ai/) that can predict the structure of biomolecular complexes.
 # Check out their [technical report](https://modal-cdn.com/esmfold2_tech_report.pdf)
 # to see how the models were developed and used to design and experimentally validate binders against therapeutically relevant targets.
 
@@ -183,7 +183,7 @@ def run_sweep(
     use_scaling_critics: bool = False,
     save_filename: str = "selection.parquet",
 ) -> bytes:
-    """Fan a grid sweep across GPUs, gather results, select top designs, ave results + return parquet."""
+    """Fan a grid sweep across GPUs, gather results, select top designs, save results + return parquet."""
     import io
 
     from .binder_design.sweep import expand_sweep, select_designs

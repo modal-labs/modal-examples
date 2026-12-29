@@ -52,7 +52,7 @@ sglang_image = (
 # We also choose a [GPU](https://modal.com/docs/guide/gpu) to deploy our inference server onto.
 # We choose the [H100 GPU](https://modal.com/blog/introducing-h100),
 # which offers excellent price-performance
-# and supports [8bit floating point operations](https://modal.com/llm-almanac/quant-formats), which are the
+# and supports [8-bit floating point operations](https://modal.com/llm-almanac/quant-formats), which are the
 # lowest precision well-supported in the relevant [GPU kernels](https://modal.com/gpu-glossary/device-software/kernel)
 # across a variety of model architectures.
 
@@ -61,11 +61,11 @@ sglang_image = (
 GPU_TYPE, N_GPUS = "H100!", 2
 GPU = f"{GPU_TYPE}:{N_GPUS}"
 
-# ### Loading and cacheing the model weights
+# ### Loading and caching the model weights
 
 # We'll serve [Alibaba's Qwen 3.6 LLM](https://qwen.ai/blog?id=qwen3.6).
 # For lower latency, we pick the 35B mixture-of-experts model with 3B active parameters
-# in a lower precision floating point format (FP8).
+# in a lower-precision floating point format (FP8).
 # Expert sparsity and lower precision reduce the amount of data that needs to be loaded
 # [from GPU RAM into SM SRAM](https://modal.com/gpu-glossary/perf/memory-bandwidth)
 # in each forward pass.
@@ -94,7 +94,7 @@ sglang_image = sglang_image.env(
     {"HF_HUB_CACHE": HF_CACHE_PATH, "HF_XET_HIGH_PERFORMANCE": "1"}
 )
 
-# ### Cacheing compilation artifacts
+# ### Caching compilation artifacts
 
 # Model weights aren't the only thing we want to cache.
 
@@ -134,7 +134,7 @@ def compile_deep_gemm():
 
 
 # We run this Python function on Modal as part of building the Image
-# so that it has access to the appropriate GPU and the caches for our model and compilaton artifacts.
+# so that it has access to the appropriate GPU and the caches for our model and compilation artifacts.
 
 sglang_image = sglang_image.run_function(
     compile_deep_gemm,
@@ -241,19 +241,19 @@ speculative_env = {
 
 # Minimizing latency requires geographic co-location of clients and servers.
 
-# So for low latency LLM inference services on Modal, you must select a
+# So for low-latency LLM inference services on Modal, you must select a
 # [cloud region](https://modal.com/docs/guide/region-selection)
 # for both the GPU-accelerated containers running inference
 # and for the internal Modal proxies that forward requests to them
 # as part of defining a Modal Server.
 
 # Here, we assume users are mostly in the northern half of the Americas
-# and select the `us` cloud region serve them.
+# and select the `us` cloud region to serve them.
 # This should result in at most a few dozen milliseconds of round-trip time.
 
 REGION = "us"
 
-# Latencies for mutli-turn interactions with LLMs are
+# Latencies for multi-turn interactions with LLMs are
 # substantially cut when previous interaction turns are in the KV cache.
 # KV caches are stored in [GPU RAM](https://modal.com/gpu-glossary/device-hardware/gpu-ram),
 # so they aren't shared across replicas.
@@ -264,7 +264,7 @@ REGION = "us"
 # For production-scale LLM inference services, there are generally
 # enough requests to justify keeping at least one replica running at all times.
 # Having a "warm" or "live" replica reduces latency by skipping slow initialization work
-# that occurs when new replica boots up (a ["cold start"](https://modal.com/docs/guide/cold-start)).
+# that occurs when a new replica boots up (a ["cold start"](https://modal.com/docs/guide/cold-start)).
 # For LLM inference servers, that latency runs from seconds to minutes.
 
 # To ensure at least one container is always available,
@@ -283,7 +283,7 @@ MIN_CONTAINERS = 0  # set to 1 to ensure one replica is always ready
 # concurrent requests.
 
 # So we set a target for the number of inputs to run on a single container
-# with [`target_concurrency`](https://modal.com/docs/reference/modal.concurrent) parameter.
+# with the [`target_concurrency`](https://modal.com/docs/reference/modal.concurrent) parameter.
 TARGET_INPUTS = 10
 
 # Generally, this choice needs to be made as part of
@@ -441,7 +441,7 @@ class SGLang:
 # Note: when no replicas are available, Modal will respond with
 # the [503 Service Unavailable status](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Status/503).
 # In your browser, you can just hit refresh until the docs page appears.
-# You can see the status of the applicaton and its containers on your [Modal dashboard](https://modal.com/apps).
+# You can see the status of the application and its containers on your [Modal dashboard](https://modal.com/apps).
 
 # ## Test the server
 
@@ -497,7 +497,7 @@ async def test(test_timeout=10 * MINUTES, prompt=None, twice=True):
 
 # We include a header with each request --
 # `Modal-Routing-Affinity-Key`.
-# This is header is used by clients of Modal Servers
+# This header is used by clients of Modal Servers
 # to identify which requests should be routed to the same container
 # (with caveats explained below).
 

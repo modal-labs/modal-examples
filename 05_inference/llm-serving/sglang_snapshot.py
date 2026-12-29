@@ -50,7 +50,7 @@ sglang_image = (
 # We also choose a GPU to deploy our inference server onto.
 # We choose the [H100 GPU](https://modal.com/blog/introducing-h100),
 # which offers excellent price-performance
-# and supports 8bit floating point operations, which are the
+# and supports 8-bit floating point operations, which are the
 # lowest precision well-supported in the relevant
 # [GPU kernels](https://modal.com/gpu-glossary/device-software/kernel)
 # across a variety of model architectures.
@@ -63,12 +63,12 @@ GPU = f"H100!:{N_GPUS}"
 # We recommend [application-specific benchmarking](https://modal.com/llm-almanac/how-to-benchmark)
 # guided by [published generic benchmarks](https://modal.com/llm-almanac/advisor).
 
-# ### Loading and cacheing the model weights
+# ### Loading and caching the model weights
 
 # We'll serve
 # [Alibaba's Qwen 3 LLM](https://www.alibabacloud.com/blog/alibaba-introduces-qwen3-setting-new-benchmark-in-open-source-ai-with-hybrid-reasoning_602192).
 # For lower latency and faster cold starts, we pick a smaller model (8B params)
-# in a lower precision floating point format (FP8).
+# in a lower-precision floating point format (FP8).
 # This reduces the amount of data that needs to be loaded
 # [from GPU RAM into SM SRAM](https://modal.com/gpu-glossary/perf/memory-bandwidth)
 # in each forward pass.
@@ -100,7 +100,7 @@ sglang_image = sglang_image.env(
     {"HF_HUB_CACHE": HF_CACHE_PATH, "HF_XET_HIGH_PERFORMANCE": "1"}
 )
 
-# ### Cacheing compilation artifacts
+# ### Caching compilation artifacts
 
 # Model weights aren't the only thing we want to cache.
 
@@ -140,7 +140,7 @@ def compile_deep_gemm():
 
 
 # We run this Python function on Modal as part of building the Image
-# so that it has access to the appropriate GPU and the caches for our model and compilaton artifacts.
+# so that it has access to the appropriate GPU and the caches for our model and compilation artifacts.
 
 sglang_image = sglang_image.run_function(
     compile_deep_gemm,
@@ -240,7 +240,7 @@ def wake_up():
 # which methods of the class should be run when starting the server and shutting it down. The `enter`
 # methods also define what code is run before memory snapshot creation (`snap=True`) and after memory snapshot restoration (`snap=False`).
 
-# The `modal.concurrent` decorator and the lifecycle management are particular important
+# The `modal.concurrent` decorator and the lifecycle management are particularly important
 # for bursty workloads and for snapshotting, respectively, so let's discuss them in detail.
 
 # ### Determining autoscaling policy with `@modal.concurrent`
