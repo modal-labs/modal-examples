@@ -7,7 +7,7 @@
 # For a gentler introduction to Modal Servers,
 # see [this example](https://modal.com/docs/examples/basic_servers).
 # For the use of Modal HTTP Servers for LLM inference,
-# see [this example](https://modal.com/docs/examples/sglang_low_latency).
+# see [this example](https://modal.com/docs/examples/llm_inference).
 
 # In affinity routing, sequential requests from the same client
 # are sent to the same server replica.
@@ -19,7 +19,7 @@
 # Note that requests are not _guaranteed_ to be routed to the same replica,
 # and so this form of affinity routing should not be relied on for logical correctness.
 # Instead, this affinity routing is intended to be used as a performance optimization,
-# as in KV caching for [Transformer LLM inference](https://modal.com/docs/examples/sglang_low_latency).
+# as in KV caching for [Transformer LLM inference](https://modal.com/docs/examples/llm_inference).
 
 # ## Define the Modal Server
 
